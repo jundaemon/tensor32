@@ -62,6 +62,29 @@ def _shape_check[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     return wrapper
 
 
+def _zero_check[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
+    @wraps(fn)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        match fn.__name__:  # type: ignore
+            case "__truediv__":
+                input_1 = args[0]
+                input_2 = args[1]
+                if np.any(input_2.value == 0):  # type: ignore
+                    raise ZeroDivisionError(
+                        f"{type(input_1).__name__}.{fn.__name__}: 0(s) caught in denominator"  # type: ignore
+                    )
+            case "__rtruediv__":
+                input_1 = args[0]
+                if np.any(input_1.value == 0):  # type: ignore
+                    raise ZeroDivisionError(
+                        f"{type(input_1).__name__}.{fn.__name__}: 0(s) caught in denominator"  # type: ignore
+                    )
+
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
 # set eq to false to restore identity based comparison
 @dataclass(slots=True, eq=False)
 class _Constant:
@@ -130,10 +153,12 @@ class _Constant:
         return _Constant(value=operand_1.value * self.value)
 
     @_const_type_conversion
+    @_zero_check
     def __truediv__(self, denominator: _Constant) -> _Constant:
         return _Constant(value=self.value / denominator.value)
 
     @_const_type_conversion
+    @_zero_check
     def __rtruediv__(self, numerator: _Constant) -> _Constant:
         return _Constant(value=numerator.value / self.value)
 
@@ -267,6 +292,7 @@ class _Tensor(_Constant):
         )
 
     @_tensor_type_conversion
+    @_zero_check
     def __truediv__(self, denominator: _Constant | _Tensor) -> _Tensor:
         new_value = self.value / denominator.value
         return _Tensor(
@@ -274,6 +300,7 @@ class _Tensor(_Constant):
         )
 
     @_tensor_type_conversion
+    @_zero_check
     def __rtruediv__(self, numerator: _Constant) -> _Tensor:
         new_value = numerator.value / self.value
         return _Tensor(
