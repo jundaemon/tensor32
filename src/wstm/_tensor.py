@@ -9,8 +9,7 @@ from numpy.typing import NDArray
 
 _SupportedWidth = np.float32
 _SUPPORTED_INFO = np.finfo(_SupportedWidth)
-# never typing np.float32(const)
-_NonPrimitive = float | NDArray[_SupportedWidth]
+_NonPrimitive = float | _SupportedWidth | NDArray[_SupportedWidth]
 
 
 def _const_type_conversion(
@@ -21,7 +20,8 @@ def _const_type_conversion(
         if isinstance(input_2, _Constant):
             return fn(input_1, input_2)
         # bool and np.float64 subclasses int and float respectively, so avoid using isinstance here
-        elif type(input_2) in (int, float, np.ndarray):
+        # users can do operations with np.float32(const) as well
+        elif type(input_2) in (int, float, _SupportedWidth, np.ndarray):
             return fn(input_1, _Constant(value=input_2))
         else:
             raise TypeError(
@@ -41,7 +41,7 @@ def _shape_check[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
                     raise ValueError(
                         f"{type(input_1).__name__}.{fn.__name__}: matrix transpose requires at least 2 dimensions, found shape {input_1.shape}"  # type: ignore
                     )
-            case "__matmul__" | "__rmatmul__":
+            case "__matmul__":
                 input_1 = args[0]
                 input_2 = args[1]
                 if len(input_1.shape) < 2:  # type: ignore
@@ -55,6 +55,21 @@ def _shape_check[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
                 if input_1.shape[-1] != input_2.shape[-2]:  # type: ignore
                     raise ValueError(
                         f"{type(input_1).__name__}.{fn.__name__}: n != m, found n = {input_1.shape[-1]} and m = {input_2.shape[-2]}"  # type: ignore
+                    )
+            case "__rmatmul__":
+                input_1 = args[0]
+                input_2 = args[1]
+                if len(input_1.shape) < 2:  # type: ignore
+                    raise ValueError(
+                        f"{type(input_1).__name__}.{fn.__name__}: matrix multiplication requires at least 2 dimensions, found shape {input_1.shape}"  # type: ignore
+                    )
+                if len(input_2.shape) < 2:  # type: ignore
+                    raise ValueError(
+                        f"{type(input_1).__name__}.{fn.__name__}: matrix multiplication requires at least 2 dimensions, found shape {input_2.shape}"  # type: ignore
+                    )
+                if input_2.shape[-1] != input_1.shape[-2]:  # type: ignore
+                    raise ValueError(
+                        f"{type(input_1).__name__}.{fn.__name__}: n != m, found n = {input_2.shape[-1]} and m = {input_1.shape[-2]}"  # type: ignore
                     )
 
         return fn(*args, **kwargs)
@@ -91,7 +106,7 @@ class _Constant:
     value: NDArray[_SupportedWidth]
 
     def __init__(self, value: _NonPrimitive) -> None:
-        if type(value) in (int, float):
+        if type(value) in (int, float, _SupportedWidth):
             if _SUPPORTED_INFO.min <= value <= _SUPPORTED_INFO.max:
                 value = np.array(value, _SupportedWidth)
             else:
@@ -135,6 +150,9 @@ class _Constant:
     @_const_type_conversion
     def __radd__(self, operand_1: _Constant) -> _Constant:
         return _Constant(value=operand_1.value + self.value)
+
+    def __neg__(self) -> _Constant:
+        return _Constant(value=-self.value)
 
     @_const_type_conversion
     def __sub__(self, operand_2: _Constant) -> _Constant:
@@ -196,7 +214,7 @@ def _tensor_type_conversion(
     def wrapper(input_1: _Tensor, input_2: Any) -> _Tensor:
         if isinstance(input_2, _Constant):
             return fn(input_1, input_2)
-        elif type(input_2) in (int, float, np.ndarray):
+        elif type(input_2) in (int, float, _SupportedWidth, np.ndarray):
             return fn(input_1, _Constant(value=input_2))
         else:
             raise TypeError(
@@ -210,6 +228,7 @@ class _Operation(IntEnum):
     T = auto()
     MT = auto()
     ADD = auto()
+    NEG = auto()
     SUB = auto()
     MUL = auto()
     DIV = auto()
@@ -261,6 +280,10 @@ class _Tensor(_Constant):
         return _Tensor(
             value=new_value, operands=(self, operand_1), operation=_Operation.ADD
         )
+
+    def __neg__(self) -> _Tensor:
+        new_value = -self.value
+        return _Tensor(value=new_value, operands=(self,), operation=_Operation.NEG)
 
     @_tensor_type_conversion
     def __sub__(self, operand_2: _Constant | _Tensor) -> _Tensor:
