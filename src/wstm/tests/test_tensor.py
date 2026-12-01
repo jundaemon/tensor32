@@ -70,27 +70,6 @@ _OPERATION_CASES = [
         np.array([5, 4, 3], np.float32),
     ),
     (
-        2,
-        _Tensor(value=np.array([0, -11, 2], np.float32)),
-        _OP_ADD,
-        _Operation.ADD,
-        np.array([2, -9, 4], np.float32),
-    ),
-    (
-        np.float32(2),
-        _Tensor(value=np.array([-1, 7, -3], np.float32)),
-        _OP_ADD,
-        _Operation.ADD,
-        np.array([1, 9, -1], np.float32),
-    ),
-    (
-        np.array([2], np.float32),
-        _Tensor(value=np.array([12, -3, -4], np.float32)),
-        _OP_ADD,
-        _Operation.ADD,
-        np.array([14, -1, -2], np.float32),
-    ),
-    (
         _Tensor(value=np.array([5, -3.4, 7], np.float32)),
         1,
         _OP_SUB,
@@ -131,27 +110,6 @@ _OPERATION_CASES = [
         _OP_MUL,
         _Operation.MUL,
         np.array([3, 4.5, 3.5], np.float32),
-    ),
-    (
-        2,
-        _Tensor(value=np.array([0, 1, 2], np.float32)),
-        _OP_MUL,
-        _Operation.MUL,
-        np.array([0, 2, 4], np.float32),
-    ),
-    (
-        np.float32(10),
-        _Tensor(value=np.array([-1, 7, 4.5], np.float32)),
-        _OP_MUL,
-        _Operation.MUL,
-        np.array([-10, 70, 45], np.float32),
-    ),
-    (
-        np.array([3.1], np.float32),
-        _Tensor(value=np.array([-1, 10, 2], np.float32)),
-        _OP_MUL,
-        _Operation.MUL,
-        np.array([-3.1, 31, 6.2], np.float32),
     ),
     (
         _Tensor(value=np.array([11, 2, 7], np.float32)),
@@ -206,6 +164,27 @@ _OPERATION_CASES = [
 
 _R_OPERATION_CASES = [
     (
+        2,
+        _Tensor(value=np.array([0, -11, 2], np.float32)),
+        _OP_ADD,
+        _Operation.ADD,
+        np.array([2, -9, 4], np.float32),
+    ),
+    (
+        np.float32(2),
+        _Tensor(value=np.array([-1, 7, -3], np.float32)),
+        _OP_ADD,
+        _Operation.ADD,
+        np.array([1, 9, -1], np.float32),
+    ),
+    (
+        np.array([2], np.float32),
+        _Tensor(value=np.array([12, -3, -4], np.float32)),
+        _OP_ADD,
+        _Operation.ADD,
+        np.array([14, -1, -2], np.float32),
+    ),
+    (
         -3,
         _Tensor(value=np.array([11, 12, 13], np.float32)),
         _OP_SUB,
@@ -225,6 +204,27 @@ _R_OPERATION_CASES = [
         _OP_SUB,
         _Operation.SUB,
         np.array([-1, -12, -16], np.float32),
+    ),
+    (
+        2,
+        _Tensor(value=np.array([0, 1, 2], np.float32)),
+        _OP_MUL,
+        _Operation.MUL,
+        np.array([0, 2, 4], np.float32),
+    ),
+    (
+        np.float32(10),
+        _Tensor(value=np.array([-1, 7, 4.5], np.float32)),
+        _OP_MUL,
+        _Operation.MUL,
+        np.array([-10, 70, 45], np.float32),
+    ),
+    (
+        np.array([3.1], np.float32),
+        _Tensor(value=np.array([-1, 10, 2], np.float32)),
+        _OP_MUL,
+        _Operation.MUL,
+        np.array([-3.1, 31, 6.2], np.float32),
     ),
     (
         10,
@@ -284,6 +284,7 @@ def test_operation(operand_1, operand_2, fn, operation, expected):
 
     assert type(actual) is _Tensor
     assert type(actual.operands[1]) is _Constant
+    assert actual.operands[0] is operand_1
     assert actual.operation is operation
     assert_array_equal(actual.value, expected)
 
@@ -294,5 +295,6 @@ def test_r_operation(operand_1, operand_2, fn, operation, expected):
 
     assert type(actual) is _Tensor
     assert type(actual.operands[0]) is _Constant
+    assert actual.operands[1] is operand_2
     assert actual.operation is operation
     assert_array_equal(actual.value, expected)

@@ -23,11 +23,11 @@ def _reverse_broadcast(
     return dL
 
 
-def _topo_sort(root: _Tensor) -> list[_Constant | _Tensor]:
+def _topo_sort(root: _Tensor) -> list[_Constant]:
     ordered = []
     unordered_mirror = set()
     visited = set()
-    stack: list[_Constant | _Tensor] = [root]
+    stack: list[_Constant] = [root]
     while stack:
         top = stack[-1]
         if top not in visited:
