@@ -58,7 +58,7 @@ def _shape_check[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
                     raise ValueError(
                         f"{type(input_1).__name__}.{fn.__name__}: matrix multiplication requires at least 2 dimensions, found shape {input_2.shape}"  # type: ignore
                     )
-                # relying on numpy to check if columns of matrix 1 is equal or broadcastable to rows of matrix 2
+                # relying on numpy to check if columns of matrix 1 is equal to rows of matrix 2
 
         return fn(*args, **kwargs)
 
@@ -165,6 +165,125 @@ class _Constant:
         return _Constant(value=matrix_1.value @ self.value)
 
 
+def _reverse_broadcast(
+    dL: NDArray[_SupportedWidth], operand_init_shape: tuple[int, ...]
+) -> NDArray[_SupportedWidth]:
+    if dL.shape == operand_init_shape:
+        return dL
+
+    # for each dimension added, sum across the outer most dimension
+    for _ in range(len(dL.shape) - len(operand_init_shape)):
+        dL = dL.sum(axis=0)
+
+    # at this point, dL and operand_init_shape have the same number of dimensions
+    # broadcasting in operand_init_shape only happened if any dimension has size 1
+    for i, dim in enumerate(operand_init_shape):
+        if dim == 1:
+            # keepdims ensures the new dL is broadcastable againt the old dL (or operand_init_shape)
+            dL = dL.sum(axis=i, keepdims=True)
+
+    return dL
+
+
+def _topo_sort(root: _Tensor) -> list[_Constant]:
+    ordered = []
+    unordered_mirror = set()
+    visited = set()
+    stack: list[_Constant] = [root]
+    while stack:
+        top = stack[-1]
+        if top not in visited:
+            visited.add(top)
+            if type(top) is _Tensor and top.operands:
+                stack.extend(top.operands)
+        else:
+            top = stack.pop()
+            if top not in unordered_mirror:
+                ordered.append(top)
+                unordered_mirror.add(top)
+
+    return ordered
+
+
+def _backprop_T(tensor: _Tensor) -> None:
+    operand: _Tensor = tensor.operands[0]  # type: ignore
+    # no copy here because view is discarded after accumulation
+    operand.dL += tensor.dL.T
+
+
+def _backprop_mT(tensor: _Tensor) -> None:
+    operand: _Tensor = tensor.operands[0]  # type: ignore
+    # no copy here because view is discarded after accumulation
+    operand.dL += np.swapaxes(tensor.dL, -1, -2)
+
+
+def _backprop_add(tensor: _Tensor) -> None:
+    operand_1, operand_2 = tensor.operands  # type: ignore
+    if type(operand_1) is _Tensor:
+        operand_1.dL += _reverse_broadcast(tensor.dL, operand_1.shape)
+    if type(operand_2) is _Tensor:
+        operand_2.dL += _reverse_broadcast(tensor.dL, operand_2.shape)
+
+
+def _backprop_neg(tensor: _Tensor) -> None:
+    operand: _Tensor = tensor.operands[0]  # type: ignore
+    operand.dL -= tensor.dL
+
+
+def _backprop_sub(tensor: _Tensor) -> None:
+    operand_1, operand_2 = tensor.operands  # type: ignore
+    if type(operand_1) is _Tensor:
+        operand_1.dL += _reverse_broadcast(tensor.dL, operand_1.shape)
+    if type(operand_2) is _Tensor:
+        operand_2.dL -= _reverse_broadcast(tensor.dL, operand_2.shape)
+
+
+def _backprop_mul(tensor: _Tensor) -> None:
+    operand_1, operand_2 = tensor.operands  # type: ignore
+    if type(operand_1) is _Tensor:
+        operand_1.dL += _reverse_broadcast(tensor.dL * operand_2.value, operand_1.shape)
+    if type(operand_2) is _Tensor:
+        operand_2.dL += _reverse_broadcast(tensor.dL * operand_1.value, operand_2.shape)
+
+
+def _backprop_div(tensor: _Tensor) -> None:
+    numerator, denominator = tensor.operands  # type: ignore
+    if type(numerator) is _Tensor:
+        numerator.dL += _reverse_broadcast(
+            tensor.dL / denominator.value, numerator.shape
+        )
+    if type(denominator) is _Tensor:
+        denominator.dL += _reverse_broadcast(
+            tensor.dL * -numerator.value / denominator.value**2, denominator.shape
+        )
+
+
+def _backprop_pow(tensor: _Tensor) -> None:
+    base, exponent = tensor.operands  # type: ignore
+    if type(base) is _Tensor:
+        base.dL += _reverse_broadcast(
+            tensor.dL * exponent.value * base.value ** (exponent.value - 1), base.shape
+        )
+    if type(exponent) is _Tensor:
+        exponent.dL += _reverse_broadcast(
+            tensor.dL * tensor.value * np.log(base.value), exponent.shape
+        )
+
+
+def _backprop_matmul(tensor: _Tensor) -> None:
+    matrix_1, matrix_2 = tensor.operands  # type: ignore
+    if type(matrix_1) is _Tensor:
+        # using swapaxes prevents transposing batch dimensions if any
+        # no copy here because view is discarded after accumulation
+        matrix_1.dL += _reverse_broadcast(
+            tensor.dL @ np.swapaxes(matrix_2.value, -1, -2), matrix_1.shape
+        )
+    if type(matrix_2) is _Tensor:
+        matrix_2.dL += _reverse_broadcast(
+            np.swapaxes(matrix_1.value, -1, -2) @ tensor.dL, matrix_2.shape
+        )
+
+
 class _Operation(IntEnum):
     T = auto()
     MT = auto()
@@ -175,6 +294,19 @@ class _Operation(IntEnum):
     DIV = auto()
     POW = auto()
     MATMUL = auto()
+
+
+_JUMP_TABLE = {
+    _Operation.T: _backprop_T,
+    _Operation.MT: _backprop_mT,
+    _Operation.ADD: _backprop_add,
+    _Operation.NEG: _backprop_neg,
+    _Operation.SUB: _backprop_sub,
+    _Operation.MUL: _backprop_mul,
+    _Operation.DIV: _backprop_div,
+    _Operation.POW: _backprop_pow,
+    _Operation.MATMUL: _backprop_matmul,
+}
 
 
 @dataclass(slots=True, eq=False)
@@ -291,3 +423,10 @@ class _Tensor(_Constant):
         return _Tensor(
             value=new_value, operands=(matrix_1, self), operation=_Operation.MATMUL
         )
+
+    def backprop(self) -> None:
+        ordered = _topo_sort(self)
+        self.dL = np.ones_like(self.value)
+        for node in reversed(ordered):
+            if type(node) is _Tensor and node.operation:
+                _JUMP_TABLE[node.operation](node)

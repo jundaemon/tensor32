@@ -5,7 +5,7 @@ description = "Add your description here"
 readme = "README.md"
 authors = [{ name = "Jun Wei", email = "junweilee72@gmail.com" }]
 requires-python = ">=3.15"
-dependencies = ["numpy>=2.5.5", "pytest>=9.2.0"]
+dependencies = ["numpy>=2.5.5", "pytest>=9.2.0", "torch>=2.15.0"]
 
 [project.scripts]
 wstm = "wstm:main"
@@ -15,4 +15,13 @@ requires = ["uv_build>=0.13.7,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
-filterwarnings = ['ignore::RuntimeWarning']
+filterwarnings = ['ignore::RuntimeWarning', 'ignore::UserWarning']
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
