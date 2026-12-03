@@ -12,10 +12,6 @@ _SupportedWidth = np.float32
 _SUPPORTED_INFO = np.finfo(_SupportedWidth)
 _NonPrimitive = float | _SupportedWidth | NDArray[_SupportedWidth]
 
-_CONTEXT_SLICE = "slice"
-_CONTEXT_AXIS = "axis"
-_CONTEXT_KEEPDIMS = "keepdims"
-
 
 @overload
 def _type_conversion(
@@ -107,10 +103,13 @@ class _Constant:
     def shape(self) -> tuple[int, ...]:
         return self.value.shape
 
-    def __getitem__(self, i: int | slice | tuple[int | slice, ...]) -> _Constant:
-        # slicing a numpy array creates a view to the underlying memory
+    def __getitem__(self, i: int | slice | tuple[int, slice, ...]) -> _Constant:
         # relying on numpy to tell me if passed in slice is invalid
         return _Constant(value=self.value[i])
+
+    def reshape(self, shape: tuple[int, ...]) -> _Constant:
+        # relying on numpy to tell me if passed in shape is valid
+        return _Constant(value=self.value.reshape(shape))
 
     @_type_conversion
     def __add__(self, operand_2: _Constant) -> _Constant:
@@ -176,7 +175,9 @@ class _Constant:
         # swapaxes only creates a view but there is no need to copy because there are no inplace operations
         return _Constant(value=np.swapaxes(self.value, -1, -2))
 
-    def mean(self, axis: int | None = None, keepdims: bool = False) -> _Constant:
+    def mean(
+        self, axis: int | tuple[int, ...] | None = None, keepdims: bool = False
+    ) -> _Constant:
         # relying on numpy to tell me if passed in parameters are invalid
         return _Constant(value=np.mean(self.value, axis=axis, keepdims=keepdims))
 
@@ -192,6 +193,11 @@ class _Constant:
 
     def tanh(self) -> _Constant:
         return _Constant(value=np.tanh(self.value))
+
+
+_CONTEXT_SLICE = "slice"
+_CONTEXT_AXIS = "axis"
+_CONTEXT_KEEPDIMS = "keepdims"
 
 
 def _reverse_broadcast(
@@ -217,6 +223,11 @@ def _reverse_broadcast(
 def _backprop_slice(tensor: _Tensor) -> None:
     operand, i = tensor.operands[0], tensor.context[_CONTEXT_SLICE]
     np.add.at(operand.dL, i, tensor.dL)
+
+
+def _backprop_reshape(tensor: _Tensor) -> None:
+    operand = tensor.operands[0]
+    operand.dL += tensor.dL.reshape(operand.shape)
 
 
 def _backprop_add(tensor: _Tensor) -> None:
@@ -330,6 +341,7 @@ def _backprop_tanh(tensor: _Tensor) -> None:
 
 class _Operation(IntEnum):
     SLICE = auto()
+    RESHAPE = auto()
     ADD = auto()
     NEG = auto()
     SUB = auto()
@@ -346,6 +358,7 @@ class _Operation(IntEnum):
 
 _JUMP_TABLE = {
     _Operation.SLICE: _backprop_slice,
+    _Operation.RESHAPE: _backprop_reshape,
     _Operation.ADD: _backprop_add,
     _Operation.NEG: _backprop_neg,
     _Operation.SUB: _backprop_sub,
@@ -390,6 +403,10 @@ class _Tensor(_Constant):
             operation=_Operation.SLICE,
             context=context,
         )
+
+    def reshape(self, shape: tuple[int, ...]) -> _Tensor:
+        new_value = self.value.reshape(shape)
+        return _Tensor(value=new_value, operands=(self,), operation=_Operation.RESHAPE)
 
     @_type_conversion
     def __add__(self, operand_2: _Constant) -> _Tensor:
@@ -540,3 +557,8 @@ class _Tensor(_Constant):
         for tensor in reversed(ordered):
             # tensors have already been checked to have operands and thus operations
             _JUMP_TABLE[tensor.operation](tensor)
+
+
+if __name__ == "__main__":
+    arr = np.array([1, 2, 3])
+    print(arr.reshape(3, 1))

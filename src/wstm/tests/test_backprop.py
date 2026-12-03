@@ -215,9 +215,7 @@ def test_slice():
 
     custom_result_2.backprop()
     torch_result_2.backward(torch.ones_like(torch_result_2))
-    assert_allclose(
-        custom_tensor_1.dL, torch_tensor_1.grad.numpy(), rtol=_R_TOL, atol=_A_TOL
-    )
+    assert_array_equal(custom_tensor_1.dL, torch_tensor_1.grad.numpy())
 
     tensor_2 = np.array([[[1, 2], [3, 4]], [[5, 6], [7, 8]]], np.float32)
     custom_tensor_2 = _Tensor(value=tensor_2)
@@ -229,9 +227,7 @@ def test_slice():
 
     custom_result_3.backprop()
     torch_result_3.backward(torch.ones_like(torch_result_3))
-    assert_allclose(
-        custom_tensor_2.dL, torch_tensor_2.grad.numpy(), rtol=_R_TOL, atol=_A_TOL
-    )
+    assert_array_equal(custom_tensor_2.dL, torch_tensor_2.grad.numpy())
 
 
 _MEAN_CASES = [
@@ -269,3 +265,40 @@ def test_mean(operand, params):
     assert_allclose(
         custom_tensor.dL, torch_tensor.grad.numpy(), rtol=_R_TOL, atol=_A_TOL
     )
+
+
+_RESHAPE_CASES = [
+    (
+        np.array([1, 2, 4, 5], np.float32),
+        (4, 1),
+        (2, 2),
+    ),
+    (
+        np.array([[4, 3, 2], [1, 8, 9]], np.float32),
+        (6,),
+        (2, 3),
+    ),
+    (
+        np.array([4, 3, 9, 10, 11], np.float32),
+        (1, 5),
+        (5,),
+    ),
+]
+
+
+@mark.parametrize("operand, shape_1, shape_2", _RESHAPE_CASES)
+def test_reshape(operand, shape_1, shape_2):
+    custom_tensor = _Tensor(value=operand)
+    torch_tensor = torch.tensor(operand, dtype=torch.float32, requires_grad=True)
+
+    custom_result_1 = custom_tensor.reshape(shape_1)
+    torch_result_1 = torch_tensor.reshape(shape_1)
+    assert_array_equal(custom_result_1.value, torch_result_1.detach().numpy())
+
+    custom_result_2 = custom_result_1.reshape(shape_2)
+    torch_result_2 = torch_result_1.reshape(shape_2)
+    assert_array_equal(custom_result_2.value, torch_result_2.detach().numpy())
+
+    custom_result_2.backprop()
+    torch_result_2.backward(torch.ones_like(torch_result_2))
+    assert_array_equal(custom_tensor.dL, torch_tensor.grad.numpy())
