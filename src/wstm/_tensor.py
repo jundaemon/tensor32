@@ -557,8 +557,3 @@ class _Tensor(_Constant):
         for tensor in reversed(ordered):
             # tensors have already been checked to have operands and thus operations
             _JUMP_TABLE[tensor.operation](tensor)
-
-
-if __name__ == "__main__":
-    arr = np.array([1, 2, 3])
-    print(arr.reshape(3, 1))
