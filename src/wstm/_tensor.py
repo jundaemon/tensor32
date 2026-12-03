@@ -303,7 +303,7 @@ def _backprop_mean(tensor: _Tensor) -> None:
     )
     match (axis, keepdims):
         # if there was no mean over axis, mean was over a flattened array
-        # incoming dL is thus a scalar and broadcastable regardless of keepdims
+        # incoming dL is a scalar and broadcastable regardless of keepdims
         case (None, bool()):
             operand.dL += tensor.dL / operand.value.size
         # if there was a mean over axis and no keepdims
