@@ -4,11 +4,17 @@ from pytest import mark
 
 from wstm._tensor import _Constant, _Operation, _Tensor
 
-_OP_T = lambda a: a.T()
-_OP_MT = lambda a: a.mT()
 _OP_NEG = lambda a: -a
+_OP_T = lambda a: a.T
+_OP_MT = lambda a: a.mT
 
 _METHOD_CASES = [
+    (
+        _Tensor(value=np.array([-1, 0, 1], np.float32)),
+        _OP_NEG,
+        _Operation.NEG,
+        np.array([1, 0, -1], np.float32),
+    ),
     (
         _Tensor(value=np.array([[-1, 3], [6, 7]], np.float32)),
         _OP_T,
@@ -20,12 +26,6 @@ _METHOD_CASES = [
         _OP_MT,
         _Operation.MT,
         np.array([[[3, 1], [4, -1], [7, 0]]], np.float32),
-    ),
-    (
-        _Tensor(value=np.array([-1, 0, 1], np.float32)),
-        _OP_NEG,
-        _Operation.NEG,
-        np.array([1, 0, -1], np.float32),
     ),
 ]
 
