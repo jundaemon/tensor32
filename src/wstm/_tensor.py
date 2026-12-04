@@ -1,4 +1,3 @@
-# type: ignore
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import IntEnum, auto
@@ -41,25 +40,25 @@ def _type_conversion(fn):
 def _shape_check[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
     @wraps(fn)
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-        match fn.__name__:
+        match fn.__name__:  # type: ignore
             case "mT":
                 input_1 = args[0]
-                if len(input_1.shape) < 2:
+                if len(input_1.shape) < 2:  # type: ignore
                     raise ValueError(
-                        f"{type(input_1).__name__}.{fn.__name__}: matrix transpose requires at least 2 dimensions, found shape {input_1.shape}"
+                        f"{type(input_1).__name__}.{fn.__name__}: matrix transpose requires at least 2 dimensions, found shape {input_1.shape}"  # type: ignore
                     )
             case "__matmul__" | "__rmatmul__":
                 input_1 = args[0]
                 input_2 = args[1]
-                if len(input_1.shape) < 2:
+                if len(input_1.shape) < 2:  # type: ignore
                     raise ValueError(
-                        f"{type(input_1).__name__}.{fn.__name__}: matrix multiplication requires at least 2 dimensions, found shape {input_1.shape}"
+                        f"{type(input_1).__name__}.{fn.__name__}: matrix multiplication requires at least 2 dimensions, found shape {input_1.shape}"  # type: ignore
                     )
-                if len(input_2.shape) < 2:
+                if len(input_2.shape) < 2:  # type: ignore
                     raise ValueError(
-                        f"{type(input_1).__name__}.{fn.__name__}: matrix multiplication requires at least 2 dimensions, found shape {input_2.shape}"
+                        f"{type(input_1).__name__}.{fn.__name__}: matrix multiplication requires at least 2 dimensions, found shape {input_2.shape}"  # type: ignore
                     )
-                # relying on numpy to check if columns of matrix 1 is equal to rows of matrix 2
+                # using numpy to check if columns of matrix 1 is equal to rows of matrix 2
 
         return fn(*args, **kwargs)
 
@@ -77,7 +76,7 @@ class _Constant:
     def __init__(self, value: _NonPrimitive) -> None:
         if type(value) in (int, float, _SupportedWidth):
             if _SUPPORTED_INFO.min <= value <= _SUPPORTED_INFO.max:
-                value = np.array(value, _SupportedWidth)
+                value = np.array(value, dtype=_SupportedWidth)
             else:
                 raise ValueError(
                     f"_Constant.__init__: value cannot be represented, found {value}"
@@ -93,7 +92,7 @@ class _Constant:
                 f"_Constant.__init__: unsupported type, found {type(value).__name__}"
             )
 
-        self.value = value
+        self.value = value  # type: ignore
 
     @property
     def dtype(self) -> np.dtype:
@@ -103,12 +102,12 @@ class _Constant:
     def shape(self) -> tuple[int, ...]:
         return self.value.shape
 
-    def __getitem__(self, i: int | slice | tuple[int, slice, ...]) -> _Constant:
-        # relying on numpy to tell me if passed in slice is invalid
+    def __getitem__(self, i: int | slice | tuple[int | slice, ...]) -> _Constant:
+        # using numpy to check if passed in slice is valid
         return _Constant(value=self.value[i])
 
     def reshape(self, shape: tuple[int, ...]) -> _Constant:
-        # relying on numpy to tell me if passed in shape is valid
+        # using numpy to check if passed in shape is valid
         return _Constant(value=self.value.reshape(shape))
 
     @_type_conversion
@@ -178,7 +177,7 @@ class _Constant:
     def mean(
         self, axis: int | tuple[int, ...] | None = None, keepdims: bool = False
     ) -> _Constant:
-        # relying on numpy to tell me if passed in parameters are invalid
+        # using numpy to check if passed in parameters are valid
         return _Constant(value=np.mean(self.value, axis=axis, keepdims=keepdims))
 
     def sigmoid(self) -> _Constant:
@@ -221,17 +220,29 @@ def _reverse_broadcast(
 
 
 def _backprop_slice(tensor: _Tensor) -> None:
-    operand, i = tensor.operands[0], tensor.context[_CONTEXT_SLICE]
-    np.add.at(operand.dL, i, tensor.dL)
+    operand, i = tensor.operands[0], tensor.context[_CONTEXT_SLICE]  # type: ignore
+    np.add.at(operand.dL, i, tensor.dL)  # type: ignore
 
 
 def _backprop_reshape(tensor: _Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += tensor.dL.reshape(operand.shape)
+    operand = tensor.operands[0]  # type: ignore
+    operand.dL += tensor.dL.reshape(operand.shape)  # type: ignore
+
+
+def _backprop_concat(tensor: _Tensor) -> None:
+    axis = tensor.context[_CONTEXT_AXIS]  # type: ignore
+    # getting the indices to split by along the axis that was concatenated
+    split_i = np.cumsum(
+        [operand.value.shape[axis] for operand in tensor.operands[:-1]]  # type: ignore
+    )
+    dLs = np.split(tensor.dL, indices_or_sections=split_i, axis=axis)
+    for operand, dL in zip(tensor.operands, dLs):  # type: ignore
+        if type(operand) is _Tensor:
+            operand.dL += dL
 
 
 def _backprop_add(tensor: _Tensor) -> None:
-    operand_1, operand_2 = tensor.operands
+    operand_1, operand_2 = tensor.operands  # type: ignore
     if type(operand_1) is _Tensor:
         operand_1.dL += _reverse_broadcast(tensor.dL, operand_1.shape)
     if type(operand_2) is _Tensor:
@@ -239,12 +250,12 @@ def _backprop_add(tensor: _Tensor) -> None:
 
 
 def _backprop_neg(tensor: _Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL -= tensor.dL
+    operand = tensor.operands[0]  # type: ignore
+    operand.dL -= tensor.dL  # type: ignore
 
 
 def _backprop_sub(tensor: _Tensor) -> None:
-    operand_1, operand_2 = tensor.operands
+    operand_1, operand_2 = tensor.operands  # type: ignore
     if type(operand_1) is _Tensor:
         operand_1.dL += _reverse_broadcast(tensor.dL, operand_1.shape)
     if type(operand_2) is _Tensor:
@@ -252,7 +263,7 @@ def _backprop_sub(tensor: _Tensor) -> None:
 
 
 def _backprop_mul(tensor: _Tensor) -> None:
-    operand_1, operand_2 = tensor.operands
+    operand_1, operand_2 = tensor.operands  # type: ignore
     if type(operand_1) is _Tensor:
         operand_1.dL += _reverse_broadcast(tensor.dL * operand_2.value, operand_1.shape)
     if type(operand_2) is _Tensor:
@@ -260,7 +271,7 @@ def _backprop_mul(tensor: _Tensor) -> None:
 
 
 def _backprop_div(tensor: _Tensor) -> None:
-    numerator, denominator = tensor.operands
+    numerator, denominator = tensor.operands  # type: ignore
     if type(numerator) is _Tensor:
         numerator.dL += _reverse_broadcast(
             tensor.dL / denominator.value, numerator.shape
@@ -272,7 +283,7 @@ def _backprop_div(tensor: _Tensor) -> None:
 
 
 def _backprop_pow(tensor: _Tensor) -> None:
-    base, exponent = tensor.operands
+    base, exponent = tensor.operands  # type: ignore
     if type(base) is _Tensor:
         base.dL += _reverse_broadcast(
             tensor.dL * exponent.value * base.value ** (exponent.value - 1), base.shape
@@ -284,7 +295,7 @@ def _backprop_pow(tensor: _Tensor) -> None:
 
 
 def _backprop_matmul(tensor: _Tensor) -> None:
-    matrix_1, matrix_2 = tensor.operands
+    matrix_1, matrix_2 = tensor.operands  # type: ignore
     if type(matrix_1) is _Tensor:
         # using swapaxes prevents transposing batch dimensions if any
         matrix_1.dL += _reverse_broadcast(
@@ -297,51 +308,52 @@ def _backprop_matmul(tensor: _Tensor) -> None:
 
 
 def _backprop_T(tensor: _Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += tensor.dL.T
+    operand = tensor.operands[0]  # type: ignore
+    operand.dL += tensor.dL.T  # type: ignore
 
 
 def _backprop_mT(tensor: _Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += np.swapaxes(tensor.dL, -1, -2)
+    operand = tensor.operands[0]  # type: ignore
+    operand.dL += np.swapaxes(tensor.dL, -1, -2)  # type: ignore
 
 
 def _backprop_mean(tensor: _Tensor) -> None:
     operand, axis, keepdims = (
-        tensor.operands[0],
-        tensor.context[_CONTEXT_AXIS],
-        tensor.context[_CONTEXT_KEEPDIMS],
+        tensor.operands[0],  # type: ignore
+        tensor.context[_CONTEXT_AXIS],  # type: ignore
+        tensor.context[_CONTEXT_KEEPDIMS],  # type: ignore
     )
     match (axis, keepdims):
         # if there was no mean over axis, mean was over a flattened array
         # incoming dL is a scalar and broadcastable regardless of keepdims
         case (None, bool()):
-            operand.dL += tensor.dL / operand.value.size
+            operand.dL += tensor.dL / operand.value.size  # type: ignore
         # if there was a mean over axis and no keepdims
         # the incoming dL does not broadcast appropriately to reflect individual element contributions
         # and thus has to be put through expand_dims
         case (int() | tuple(), False):
-            expanded_dL = np.expand_dims(tensor.dL, axis)
+            expanded_dL = np.expand_dims(tensor.dL, axis=axis)
             axis_size = operand.value.size // tensor.value.size
-            operand.dL += expanded_dL / axis_size
+            operand.dL += expanded_dL / axis_size  # type: ignore
         case (int() | tuple(), True):
             axis_size = operand.value.size // tensor.value.size
-            operand.dL += tensor.dL / axis_size
+            operand.dL += tensor.dL / axis_size  # type: ignore
 
 
 def _backprop_sigmoid(tensor: _Tensor) -> None:
-    operand: _Tensor = tensor.operands[0]
-    operand.dL += tensor.dL * tensor.value * (1 - tensor.value)
+    operand = tensor.operands[0]  # type: ignore
+    operand.dL += tensor.dL * tensor.value * (1 - tensor.value)  # type: ignore
 
 
 def _backprop_tanh(tensor: _Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += tensor.dL * (1 - tensor.value**2)
+    operand = tensor.operands[0]  # type: ignore
+    operand.dL += tensor.dL * (1 - tensor.value**2)  # type: ignore
 
 
 class _Operation(IntEnum):
     SLICE = auto()
     RESHAPE = auto()
+    CONCAT = auto()
     ADD = auto()
     NEG = auto()
     SUB = auto()
@@ -359,6 +371,7 @@ class _Operation(IntEnum):
 _JUMP_TABLE = {
     _Operation.SLICE: _backprop_slice,
     _Operation.RESHAPE: _backprop_reshape,
+    _Operation.CONCAT: _backprop_concat,
     _Operation.ADD: _backprop_add,
     _Operation.NEG: _backprop_neg,
     _Operation.SUB: _backprop_sub,
@@ -541,8 +554,8 @@ class _Tensor(_Constant):
                 # only want tensors with operands in the final list, the other types are pruned
                 if type(top) is _Tensor and top.operands:
                     for operand in top.operands:
-                        if type(operand) is _Tensor and operand.operands:
-                            stack.append(operand)
+                        if type(operand) is _Tensor and operand.operands:  # type: ignore
+                            stack.append(operand)  # type: ignore
             else:
                 top = stack.pop()
                 if top not in unordered_mirror:
@@ -556,4 +569,22 @@ class _Tensor(_Constant):
         self.dL = np.ones_like(self.value)
         for tensor in reversed(ordered):
             # tensors have already been checked to have operands and thus operations
-            _JUMP_TABLE[tensor.operation](tensor)
+            _JUMP_TABLE[tensor.operation](tensor)  # type: ignore
+
+
+def concat(containers: list[_Constant], axis: int = 0) -> _Constant:
+    values = [container.value for container in containers]
+    return_tensor = any(type(container) is _Tensor for container in containers)
+
+    # using numpy to catch empty arrays
+    new_value = np.concatenate(values, axis=axis)
+    context = {_CONTEXT_AXIS: axis}
+    if return_tensor:
+        return _Tensor(
+            value=new_value,
+            operands=tuple(containers),
+            operation=_Operation.CONCAT,
+            context=context,
+        )
+    else:
+        return _Constant(value=new_value)
