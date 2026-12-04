@@ -195,7 +195,7 @@ class Constant:
         return Constant(value=np.tanh(self.value))
 
     def relu(self) -> Constant:
-        return Constant(value=np.where(self.value >= 0, self.value, 0))
+        return Constant(value=np.where(self.value > 0, self.value, 0))
 
     def backprop(self) -> None:
         raise NotImplementedError
