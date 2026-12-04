@@ -11,6 +11,54 @@ class _Module:
     def __call__(self, *args: Any, **kwargs: Any) -> Constant: ...
 
 
+class Sigmoid(_Module):
+    @overload
+    def forward(self, y: Tensor) -> Tensor: ...
+    @overload
+    def forward(self, y: Constant) -> Constant: ...
+    def forward(self, y: Constant) -> Constant:
+        return y.sigmoid()
+
+    @overload
+    def __call__(self, y: Tensor) -> Tensor: ...
+    @overload
+    def __call__(self, y: Constant) -> Constant: ...
+    def __call__(self, y: Constant) -> Constant:
+        return self.forward(y)
+
+
+class Tanh(_Module):
+    @overload
+    def forward(self, y: Tensor) -> Tensor: ...
+    @overload
+    def forward(self, y: Constant) -> Constant: ...
+    def forward(self, y: Constant) -> Constant:
+        return y.tanh()
+
+    @overload
+    def __call__(self, y: Tensor) -> Tensor: ...
+    @overload
+    def __call__(self, y: Constant) -> Constant: ...
+    def __call__(self, y: Constant) -> Constant:
+        return self.forward(y)
+
+
+class ReLU(_Module):
+    @overload
+    def forward(self, y: Tensor) -> Tensor: ...
+    @overload
+    def forward(self, y: Constant) -> Constant: ...
+    def forward(self, y: Constant) -> Constant:
+        return y.relu()
+
+    @overload
+    def __call__(self, y: Tensor) -> Tensor: ...
+    @overload
+    def __call__(self, y: Constant) -> Constant: ...
+    def __call__(self, y: Constant) -> Constant:
+        return self.forward(y)
+
+
 class MSELoss(_Module):
     @overload
     def forward(self, yc: Tensor, y: Tensor) -> Tensor: ...

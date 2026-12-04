@@ -1,8 +1,9 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import IntEnum, auto
 from functools import wraps
-from typing import overload
+from types import MappingProxyType
+from typing import Any, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -79,17 +80,17 @@ class Constant:
                 value = np.array(value, dtype=_SupportedWidth)
             else:
                 raise ValueError(
-                    f"Constant.__init__: value cannot be represented, found {value}"
+                    f"{type(self).__name__}.__init__: value cannot be represented, found {value}"
                 )
         elif type(value) is np.ndarray:
             # dtype is not a singleton that can be compared using is
             if value.dtype != _SupportedWidth:
                 raise TypeError(
-                    f"Constant.__init__: unsupported type, found {value.dtype}"
+                    f"{type(self).__name__}.__init__: unsupported type, found {value.dtype}"
                 )
         else:
             raise TypeError(
-                f"Constant.__init__: unsupported type, found {type(value).__name__}"
+                f"{type(self).__name__}.__init__: unsupported type, found {type(value).__name__}"
             )
 
         self.value = value  # type: ignore
@@ -193,6 +194,9 @@ class Constant:
     def tanh(self) -> Constant:
         return Constant(value=np.tanh(self.value))
 
+    def relu(self) -> Constant:
+        return Constant(value=np.where(self.value >= 0, self.value, 0))
+
     def backprop(self) -> None:
         raise NotImplementedError
 
@@ -223,29 +227,27 @@ def _reverse_broadcast(
 
 
 def _backprop_slice(tensor: Tensor) -> None:
-    operand, i = tensor.operands[0], tensor.context[_CONTEXT_SLICE]  # type: ignore
+    operand, i = tensor.operands[0], tensor.context[_CONTEXT_SLICE]
     np.add.at(operand.dL, i, tensor.dL)  # type: ignore
 
 
 def _backprop_reshape(tensor: Tensor) -> None:
-    operand = tensor.operands[0]  # type: ignore
+    operand = tensor.operands[0]
     operand.dL += tensor.dL.reshape(operand.shape)  # type: ignore
 
 
 def _backprop_concat(tensor: Tensor) -> None:
-    axis = tensor.context[_CONTEXT_AXIS]  # type: ignore
+    axis = tensor.context[_CONTEXT_AXIS]
     # getting the indices to split by along the axis that was concatenated
-    split_i = np.cumsum(
-        [operand.value.shape[axis] for operand in tensor.operands[:-1]]  # type: ignore
-    )
+    split_i = np.cumsum([operand.value.shape[axis] for operand in tensor.operands[:-1]])
     dLs = np.split(tensor.dL, indices_or_sections=split_i, axis=axis)
-    for operand, dL in zip(tensor.operands, dLs):  # type: ignore
+    for operand, dL in zip(tensor.operands, dLs):
         if type(operand) is Tensor:
             operand.dL += dL
 
 
 def _backprop_add(tensor: Tensor) -> None:
-    operand_1, operand_2 = tensor.operands  # type: ignore
+    operand_1, operand_2 = tensor.operands
     if type(operand_1) is Tensor:
         operand_1.dL += _reverse_broadcast(tensor.dL, operand_1.shape)
     if type(operand_2) is Tensor:
@@ -253,12 +255,12 @@ def _backprop_add(tensor: Tensor) -> None:
 
 
 def _backprop_neg(tensor: Tensor) -> None:
-    operand = tensor.operands[0]  # type: ignore
+    operand = tensor.operands[0]
     operand.dL -= tensor.dL  # type: ignore
 
 
 def _backprop_sub(tensor: Tensor) -> None:
-    operand_1, operand_2 = tensor.operands  # type: ignore
+    operand_1, operand_2 = tensor.operands
     if type(operand_1) is Tensor:
         operand_1.dL += _reverse_broadcast(tensor.dL, operand_1.shape)
     if type(operand_2) is Tensor:
@@ -266,7 +268,7 @@ def _backprop_sub(tensor: Tensor) -> None:
 
 
 def _backprop_mul(tensor: Tensor) -> None:
-    operand_1, operand_2 = tensor.operands  # type: ignore
+    operand_1, operand_2 = tensor.operands
     if type(operand_1) is Tensor:
         operand_1.dL += _reverse_broadcast(tensor.dL * operand_2.value, operand_1.shape)
     if type(operand_2) is Tensor:
@@ -274,7 +276,7 @@ def _backprop_mul(tensor: Tensor) -> None:
 
 
 def _backprop_div(tensor: Tensor) -> None:
-    numerator, denominator = tensor.operands  # type: ignore
+    numerator, denominator = tensor.operands
     if type(numerator) is Tensor:
         numerator.dL += _reverse_broadcast(
             tensor.dL / denominator.value, numerator.shape
@@ -286,7 +288,7 @@ def _backprop_div(tensor: Tensor) -> None:
 
 
 def _backprop_pow(tensor: Tensor) -> None:
-    base, exponent = tensor.operands  # type: ignore
+    base, exponent = tensor.operands
     if type(base) is Tensor:
         base.dL += _reverse_broadcast(
             tensor.dL * exponent.value * base.value ** (exponent.value - 1), base.shape
@@ -298,7 +300,7 @@ def _backprop_pow(tensor: Tensor) -> None:
 
 
 def _backprop_matmul(tensor: Tensor) -> None:
-    matrix_1, matrix_2 = tensor.operands  # type: ignore
+    matrix_1, matrix_2 = tensor.operands
     if type(matrix_1) is Tensor:
         # using swapaxes prevents transposing batch dimensions if any
         matrix_1.dL += _reverse_broadcast(
@@ -311,20 +313,20 @@ def _backprop_matmul(tensor: Tensor) -> None:
 
 
 def _backprop_T(tensor: Tensor) -> None:
-    operand = tensor.operands[0]  # type: ignore
+    operand = tensor.operands[0]
     operand.dL += tensor.dL.T  # type: ignore
 
 
 def _backprop_mT(tensor: Tensor) -> None:
-    operand = tensor.operands[0]  # type: ignore
+    operand = tensor.operands[0]
     operand.dL += np.swapaxes(tensor.dL, -1, -2)  # type: ignore
 
 
 def _backprop_mean(tensor: Tensor) -> None:
     operand, axis, keepdims = (
-        tensor.operands[0],  # type: ignore
-        tensor.context[_CONTEXT_AXIS],  # type: ignore
-        tensor.context[_CONTEXT_KEEPDIMS],  # type: ignore
+        tensor.operands[0],
+        tensor.context[_CONTEXT_AXIS],
+        tensor.context[_CONTEXT_KEEPDIMS],
     )
     match (axis, keepdims):
         # if there was no mean over axis, mean was over a flattened array
@@ -344,16 +346,22 @@ def _backprop_mean(tensor: Tensor) -> None:
 
 
 def _backprop_sigmoid(tensor: Tensor) -> None:
-    operand = tensor.operands[0]  # type: ignore
+    operand = tensor.operands[0]
     operand.dL += tensor.dL * tensor.value * (1 - tensor.value)  # type: ignore
 
 
 def _backprop_tanh(tensor: Tensor) -> None:
-    operand = tensor.operands[0]  # type: ignore
+    operand = tensor.operands[0]
     operand.dL += tensor.dL * (1 - tensor.value**2)  # type: ignore
 
 
+def _backprop_relu(tensor: Tensor) -> None:
+    operand = tensor.operands[0]
+    operand.dL += tensor.dL * np.where(operand.value > 0, 1, 0)  # type: ignore
+
+
 class _Operation(IntEnum):
+    NONE = auto()
     SLICE = auto()
     RESHAPE = auto()
     CONCAT = auto()
@@ -369,6 +377,7 @@ class _Operation(IntEnum):
     MEAN = auto()
     SIGMOID = auto()
     TANH = auto()
+    RELU = auto()
 
 
 _JUMP_TABLE = {
@@ -387,22 +396,27 @@ _JUMP_TABLE = {
     _Operation.MEAN: _backprop_mean,
     _Operation.SIGMOID: _backprop_sigmoid,
     _Operation.TANH: _backprop_tanh,
+    _Operation.RELU: _backprop_relu,
 }
+
+# will error if there is an attempt to mutate this singleton
+_MAPPING_SINGLETON = MappingProxyType({})
 
 
 @dataclass(slots=True, eq=False)
 class Tensor(Constant):
     dL: NDArray[_SupportedWidth]
-    operands: tuple[Constant, ...] | None = None
-    operation: _Operation | None = None
-    context: dict | None = None
+    # all default values here are singletons
+    operands: tuple[Constant, ...] = ()
+    operation: _Operation = _Operation.NONE
+    context: Mapping[str, Any] = _MAPPING_SINGLETON
 
     def __init__(
         self,
         value: _NonPrimitive,
-        operands: tuple[Constant, ...] | None = None,
-        operation: _Operation | None = None,
-        context: dict | None = None,
+        operands: tuple[Constant, ...] = (),
+        operation: _Operation = _Operation.NONE,
+        context: Mapping[str, Any] = _MAPPING_SINGLETON,
     ) -> None:
         super().__init__(value)
         self.dL = np.zeros_like(self.value)
@@ -547,6 +561,10 @@ class Tensor(Constant):
         new_value = np.tanh(self.value)
         return Tensor(value=new_value, operands=(self,), operation=_Operation.TANH)
 
+    def relu(self) -> Tensor:
+        new_value = np.where(self.value > 0, self.value, 0)
+        return Tensor(value=new_value, operands=(self,), operation=_Operation.RELU)
+
     def _topo_sort(self) -> list[Tensor]:
         ordered, unordered_mirror = [], set()
         visited, stack = set(), [self]
@@ -572,7 +590,7 @@ class Tensor(Constant):
         self.dL = np.ones_like(self.value)
         for tensor in reversed(ordered):
             # tensors have already been checked to have operands and thus operations
-            _JUMP_TABLE[tensor.operation](tensor)  # type: ignore
+            _JUMP_TABLE[tensor.operation](tensor)
 
 
 def concat(containers: list[Constant], axis: int = 0) -> Constant:

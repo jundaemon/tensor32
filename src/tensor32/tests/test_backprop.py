@@ -21,6 +21,7 @@ _A_TOL = 1e-6
 
 _OP_SIGMOID = lambda a: a.sigmoid()
 _OP_TANH = lambda a: a.tanh()
+_OP_RELU = lambda a: a.relu()
 
 _METHOD_CASES = [
     (
@@ -42,6 +43,10 @@ _METHOD_CASES = [
     (
         np.array([[4.5, -9.1, 11], [23.1, 4.5, -67.1]], np.float32),
         _OP_TANH,
+    ),
+    (
+        np.array([-4.9, 0, 10.1, 11, 12, -8.8, 15], np.float32),
+        _OP_RELU,
     ),
 ]
 
@@ -305,13 +310,19 @@ def test_reshape_accumulation(operand, shape):
     assert_array_equal(custom_tensor.dL, torch_tensor.grad.numpy())  # type: ignore
 
 
-def test_concat_accumulation():
-    arr = np.array([[1, 2, 3], [4, 5, 6]], np.float32)
-    custom_tensor = Tensor(value=arr)
-    torch_tensor = torch.tensor(arr, dtype=torch.float32, requires_grad=True)
+_CONCAT_CASES = [
+    (np.array([[1, 2, 3], [4, 5, 6]], np.float32), 0),
+    (np.array([[4, 5], [6, 7]], np.float32), 1),
+]
 
-    custom_result = concat([custom_tensor, custom_tensor])
-    torch_result = torch.concat([torch_tensor, torch_tensor])
+
+@mark.parametrize("operand, axis", _CONCAT_CASES)
+def test_concat_accumulation(operand, axis):
+    custom_tensor = Tensor(value=operand)
+    torch_tensor = torch.tensor(operand, dtype=torch.float32, requires_grad=True)
+
+    custom_result = concat([custom_tensor, custom_tensor], axis=axis)
+    torch_result = torch.concat([torch_tensor, torch_tensor], dim=axis)
     assert_array_equal(custom_result.value, torch_result.detach().numpy())
 
     custom_result.backprop()
