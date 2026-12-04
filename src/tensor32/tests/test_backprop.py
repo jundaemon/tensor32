@@ -19,6 +19,9 @@ from tensor32.tests.test_tensor import (
 _R_TOL = 1e-6
 _A_TOL = 1e-6
 
+_OP_ABS = lambda a: a.abs()
+_OP_EXP = lambda a: a.exp()
+_OP_LOG = lambda a: a.log()
 _OP_SIGMOID = lambda a: a.sigmoid()
 _OP_TANH = lambda a: a.tanh()
 _OP_RELU = lambda a: a.relu()
@@ -35,6 +38,18 @@ _METHOD_CASES = [
     (
         np.array([[67, 4.5, 10], [13.4, 3, 9]], np.float32),
         _OP_MT,
+    ),
+    (
+        np.array([-4.5, 4.4, 0, 1.1, -0.1], np.float32),
+        _OP_ABS,
+    ),
+    (
+        np.array([[1, 2, -4.5], [4, 3, -1.1]], np.float32),
+        _OP_EXP,
+    ),
+    (
+        np.array([1.2, 6.9, 7.1, 4.5, 5.5], np.float32),
+        _OP_LOG,
     ),
     (
         np.array([1.4, -4.5, 3.4, 5.2, -1.4], np.float32),
@@ -253,24 +268,66 @@ def test_slice_accumulation():
     assert_array_equal(custom_tensor_2.dL, torch_tensor_2.grad.numpy())  # type: ignore
 
 
-_MEAN_CASES = [
-    (np.array([[6.7, -1.3], [7, 9.4]], np.float32), 0, True),
-    (np.array([[[1, 2], [4.2, 5]], [[3.1, 1], [2, -4.1]]], np.float32), (0, 1), True),
-    (np.array([[1.3, 3.9, 4.5], [3.1, -1.7, 10]], np.float32), 1, True),
+_OP_SUM = lambda a, axis, keepdims: a.sum(axis, keepdims)
+_OP_MEAN = lambda a, axis, keepdims: a.mean(axis, keepdims)
+
+
+_REDUCTION_CASES = [
+    (
+        np.array([[1, 3, -4], [2.1, 4.5, -10.1]], np.float32),
+        1,
+        True,
+        _OP_SUM,
+    ),
+    (
+        np.array([[2.1, 3.1, -0.1], [1.1, 11.1, -10.1]], np.float32),
+        (0, 1),
+        False,
+        _OP_SUM,
+    ),
+    (
+        np.array([[2], [3]], np.float32),
+        1,
+        False,
+        _OP_SUM,
+    ),
+    (
+        np.array([[6.7, -1.3], [7, 9.4]], np.float32),
+        0,
+        True,
+        _OP_MEAN,
+    ),
+    (
+        np.array([[[1, 2], [4.2, 5]], [[3.1, 1], [2, -4.1]]], np.float32),
+        (0, 1),
+        True,
+        _OP_MEAN,
+    ),
+    (
+        np.array([[1.3, 3.9, 4.5], [3.1, -1.7, 10]], np.float32),
+        1,
+        True,
+        _OP_MEAN,
+    ),
 ]
 
 
-@mark.parametrize("operand, axis, keepdims", _MEAN_CASES)
-def test_mean_accumulation(operand, axis, keepdims):
+@mark.parametrize("operand, axis, keepdims, fn", _REDUCTION_CASES)
+def test_reduction_accumulation(operand, axis, keepdims, fn):
     custom_tensor = Tensor(value=operand)
     torch_tensor = torch.tensor(operand, dtype=torch.float32, requires_grad=True)
 
-    custom_result_1 = custom_tensor.mean(axis=axis, keepdims=keepdims)
-    torch_result_1 = torch_tensor.mean(dim=axis, keepdim=keepdims)
-    assert_array_equal(custom_result_1.value, torch_result_1.detach().numpy())
+    custom_result_1 = fn(custom_tensor, axis, keepdims)
+    torch_result_1 = fn(torch_tensor, axis, keepdims)
+    assert_allclose(
+        custom_result_1.value,
+        torch_result_1.detach().numpy(),
+        rtol=_R_TOL,
+        atol=_A_TOL,
+    )
 
-    custom_result_2 = custom_tensor.mean(axis=axis, keepdims=keepdims)
-    torch_result_2 = torch_tensor.mean(dim=axis, keepdim=keepdims)
+    custom_result_2 = fn(custom_tensor, axis, keepdims)
+    torch_result_2 = fn(torch_tensor, axis, keepdims)
 
     custom_result_1.backprop()
     torch_result_1.backward(torch.ones_like(torch_result_1))

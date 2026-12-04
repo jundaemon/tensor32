@@ -175,6 +175,20 @@ class Constant:
         # swapaxes only creates a view but there is no need to copy because there are no inplace operations
         return Constant(value=np.swapaxes(self.value, -1, -2))
 
+    def abs(self) -> Constant:
+        return Constant(value=np.abs(self.value))
+
+    def exp(self) -> Constant:
+        return Constant(value=np.exp(self.value))
+
+    def log(self) -> Constant:
+        return Constant(value=np.log(self.value))
+
+    def sum(
+        self, axis: int | tuple[int, ...] | None = None, keepdims: bool = False
+    ) -> Constant:
+        return Constant(value=np.sum(self.value, axis=axis, keepdims=keepdims))
+
     def mean(
         self, axis: int | tuple[int, ...] | None = None, keepdims: bool = False
     ) -> Constant:
@@ -198,7 +212,9 @@ class Constant:
         return Constant(value=np.where(self.value > 0, self.value, 0))
 
     def backprop(self) -> None:
-        raise NotImplementedError
+        raise NotImplementedError(
+            "Constant.backprop: cannot run backpropagation on a constant"
+        )
 
 
 _CONTEXT_SLICE = "slice"
@@ -322,6 +338,37 @@ def _backprop_mT(tensor: Tensor) -> None:
     operand.dL += np.swapaxes(tensor.dL, -1, -2)  # type: ignore
 
 
+def _backprop_abs(tensor: Tensor) -> None:
+    operand = tensor.operands[0]
+    operand.dL += tensor.dL * np.sign(operand.value)  # type: ignore
+
+
+def _backprop_exp(tensor: Tensor) -> None:
+    operand = tensor.operands[0]
+    operand.dL += tensor.dL * tensor.value  # type: ignore
+
+
+def _backprop_log(tensor: Tensor) -> None:
+    operand = tensor.operands[0]
+    operand.dL += tensor.dL * (1 / operand.value)  # type: ignore
+
+
+def _backprop_sum(tensor: Tensor) -> None:
+    operand, axis, keepdims = (
+        tensor.operands[0],
+        tensor.context[_CONTEXT_AXIS],
+        tensor.context[_CONTEXT_KEEPDIMS],
+    )
+    match (axis, keepdims):
+        # if there was no axis parameter but keepdims was false
+        # the incoming dL does not broadcast appropriately to reflect individual element contributions
+        case (int() | tuple(), False):
+            expanded_dL = np.expand_dims(tensor.dL, axis=axis)
+            operand.dL += expanded_dL  # type: ignore
+        case (int() | tuple() | None, bool()):
+            operand.dL += tensor.dL  # type: ignore
+
+
 def _backprop_mean(tensor: Tensor) -> None:
     operand, axis, keepdims = (
         tensor.operands[0],
@@ -329,13 +376,12 @@ def _backprop_mean(tensor: Tensor) -> None:
         tensor.context[_CONTEXT_KEEPDIMS],
     )
     match (axis, keepdims):
-        # if there was no mean over axis, mean was over a flattened array
-        # incoming dL is a scalar and broadcastable regardless of keepdims
+        # if there was no axis parameter, mean was over a flattened array
+        # incoming dL is a scalar and broadcastable to reflect individual element contributions, regardless of keepdims
         case (None, bool()):
             operand.dL += tensor.dL / operand.value.size  # type: ignore
-        # if there was a mean over axis and no keepdims
+        # if there was an axis parameter but keepdims was false
         # the incoming dL does not broadcast appropriately to reflect individual element contributions
-        # and thus has to be put through expand_dims
         case (int() | tuple(), False):
             expanded_dL = np.expand_dims(tensor.dL, axis=axis)
             axis_size = operand.value.size // tensor.value.size
@@ -374,6 +420,10 @@ class _Operation(IntEnum):
     MATMUL = auto()
     T = auto()
     MT = auto()
+    ABS = auto()
+    EXP = auto()
+    LOG = auto()
+    SUM = auto()
     MEAN = auto()
     SIGMOID = auto()
     TANH = auto()
@@ -393,6 +443,10 @@ _JUMP_TABLE = {
     _Operation.MATMUL: _backprop_matmul,
     _Operation.T: _backprop_T,
     _Operation.MT: _backprop_mT,
+    _Operation.ABS: _backprop_abs,
+    _Operation.EXP: _backprop_exp,
+    _Operation.LOG: _backprop_log,
+    _Operation.SUM: _backprop_sum,
     _Operation.MEAN: _backprop_mean,
     _Operation.SIGMOID: _backprop_sigmoid,
     _Operation.TANH: _backprop_tanh,
@@ -537,6 +591,30 @@ class Tensor(Constant):
         new_value = np.swapaxes(self.value, -1, -2)
         return Tensor(value=new_value, operands=(self,), operation=_Operation.MT)
 
+    def abs(self) -> Tensor:
+        new_value = np.abs(self.value)
+        return Tensor(value=new_value, operands=(self,), operation=_Operation.ABS)
+
+    def exp(self) -> Tensor:
+        new_value = np.exp(self.value)
+        return Tensor(value=new_value, operands=(self,), operation=_Operation.EXP)
+
+    def log(self) -> Tensor:
+        new_value = np.log(self.value)
+        return Tensor(value=new_value, operands=(self,), operation=_Operation.LOG)
+
+    def sum(
+        self, axis: int | tuple[int, ...] | None = None, keepdims: bool = False
+    ) -> Tensor:
+        new_value = np.sum(self.value, axis=axis, keepdims=keepdims)
+        context = {_CONTEXT_AXIS: axis, _CONTEXT_KEEPDIMS: keepdims}
+        return Tensor(
+            value=new_value,
+            operands=(self,),
+            operation=_Operation.SUM,
+            context=context,
+        )
+
     def mean(
         self, axis: int | tuple[int, ...] | None = None, keepdims: bool = False
     ) -> Tensor:
@@ -599,8 +677,8 @@ def concat(containers: list[Constant], axis: int = 0) -> Constant:
 
     # using numpy to catch empty arrays
     new_value = np.concatenate(values, axis=axis)
-    context = {_CONTEXT_AXIS: axis}
     if return_tensor:
+        context = {_CONTEXT_AXIS: axis}
         return Tensor(
             value=new_value,
             operands=tuple(containers),
