@@ -3,8 +3,8 @@ import torch
 from numpy.testing import assert_allclose, assert_array_equal
 from pytest import mark
 
-from wstm._tensor import _Tensor, concat
-from wstm.tests.test_tensor import (
+from tensor32.tensor import Tensor, concat
+from tensor32.tests.test_tensor import (
     _OP_ADD,
     _OP_DIV,
     _OP_MATMUL,
@@ -48,7 +48,7 @@ _METHOD_CASES = [
 
 @mark.parametrize("operand, fn", _METHOD_CASES)
 def test_method_accumulation(operand, fn):
-    custom_tensor = _Tensor(value=operand)
+    custom_tensor = Tensor(value=operand)
     torch_tensor = torch.tensor(operand, dtype=torch.float32, requires_grad=True)
 
     custom_result = fn(custom_tensor)
@@ -138,8 +138,8 @@ _OPERAND_CASES = [
 
 @mark.parametrize("operand_1, operand_2, fn", _OPERAND_CASES)
 def test_operand_backprop(operand_1, operand_2, fn):
-    custom_operand_1 = _Tensor(value=operand_1)
-    custom_operand_2 = _Tensor(value=operand_2)
+    custom_operand_1 = Tensor(value=operand_1)
+    custom_operand_2 = Tensor(value=operand_2)
     torch_operand_1 = torch.tensor(operand_1, dtype=torch.float32, requires_grad=True)
     torch_operand_2 = torch.tensor(operand_2, dtype=torch.float32, requires_grad=True)
 
@@ -193,7 +193,7 @@ _ACCUMULATION_CASES = [
 
 @mark.parametrize("operand, fn", _ACCUMULATION_CASES)
 def test_operand_accumulation(operand, fn):
-    custom_operand = _Tensor(value=operand)
+    custom_operand = Tensor(value=operand)
     torch_operand = torch.tensor(operand, dtype=torch.float32, requires_grad=True)
 
     custom_result = fn(custom_operand, custom_operand)
@@ -212,7 +212,7 @@ def test_operand_accumulation(operand, fn):
 
 def test_slice_accumulation():
     tensor_1 = np.array([[1, 2, 3], [4, 5, 6]], np.float32)
-    custom_tensor_1 = _Tensor(value=tensor_1)
+    custom_tensor_1 = Tensor(value=tensor_1)
     torch_tensor_1 = torch.tensor(tensor_1, dtype=torch.float32, requires_grad=True)
 
     custom_result_1 = custom_tensor_1[0]
@@ -230,7 +230,7 @@ def test_slice_accumulation():
     assert_array_equal(custom_tensor_1.dL, torch_tensor_1.grad.numpy())  # type: ignore
 
     tensor_2 = np.array([[[1, 2], [3, 4]], [[5, 6], [7, 8]]], np.float32)
-    custom_tensor_2 = _Tensor(value=tensor_2)
+    custom_tensor_2 = Tensor(value=tensor_2)
     torch_tensor_2 = torch.tensor(tensor_2, dtype=torch.float32, requires_grad=True)
 
     custom_result_3 = custom_tensor_2[0, :]
@@ -257,7 +257,7 @@ _MEAN_CASES = [
 
 @mark.parametrize("operand, axis, keepdims", _MEAN_CASES)
 def test_mean_accumulation(operand, axis, keepdims):
-    custom_tensor = _Tensor(value=operand)
+    custom_tensor = Tensor(value=operand)
     torch_tensor = torch.tensor(operand, dtype=torch.float32, requires_grad=True)
 
     custom_result_1 = custom_tensor.mean(axis=axis, keepdims=keepdims)
@@ -288,7 +288,7 @@ _RESHAPE_CASES = [
 
 @mark.parametrize("operand, shape", _RESHAPE_CASES)
 def test_reshape_accumulation(operand, shape):
-    custom_tensor = _Tensor(value=operand)
+    custom_tensor = Tensor(value=operand)
     torch_tensor = torch.tensor(operand, dtype=torch.float32, requires_grad=True)
 
     custom_result_1 = custom_tensor.reshape(shape)
@@ -307,13 +307,13 @@ def test_reshape_accumulation(operand, shape):
 
 def test_concat_accumulation():
     arr = np.array([[1, 2, 3], [4, 5, 6]], np.float32)
-    custom_tensor = _Tensor(value=arr)
+    custom_tensor = Tensor(value=arr)
     torch_tensor = torch.tensor(arr, dtype=torch.float32, requires_grad=True)
 
     custom_result = concat([custom_tensor, custom_tensor])
     torch_result = torch.concat([torch_tensor, torch_tensor])
     assert_array_equal(custom_result.value, torch_result.detach().numpy())
 
-    custom_result.backprop()  # type: ignore
+    custom_result.backprop()
     torch_result.backward(torch.ones_like(torch_result))
     assert_array_equal(custom_tensor.dL, torch_tensor.grad.numpy())  # type: ignore
