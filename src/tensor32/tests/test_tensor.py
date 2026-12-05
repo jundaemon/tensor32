@@ -26,8 +26,7 @@ _INSTANTIATION_CASES = [
 
 @mark.parametrize("value", _INSTANTIATION_CASES)
 def test_instantiation(value: ArrayLike | Tensor) -> None:
-    tensor = Tensor(value=value)
-    print(tensor.value)
+    _ = Tensor(value=value)
 
 
 _SLICE_CASES = [
