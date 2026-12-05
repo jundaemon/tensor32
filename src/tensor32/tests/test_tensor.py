@@ -38,7 +38,7 @@ _SLICE_CASES = [
 
 @mark.parametrize("value, i", _SLICE_CASES)
 def test_slice(value: ArrayLike, i: int | slice | tuple[int | slice, ...]) -> None:
-    custom_tensor = Tensor(value=value)
+    custom_tensor = Tensor(value=value, requires_dL=True)
     torch_tensor = torch.tensor(value, dtype=torch.float32, requires_grad=True)
 
     custom_result_1 = custom_tensor.__getitem__(i)
@@ -64,7 +64,7 @@ _RESHAPE_CASES = [
 
 @mark.parametrize("value, shape", _RESHAPE_CASES)
 def test_reshape(value: ArrayLike, shape: tuple[int, ...]) -> None:
-    custom_tensor = Tensor(value=value)
+    custom_tensor = Tensor(value=value, requires_dL=True)
     torch_tensor = torch.tensor(value, dtype=torch.float32, requires_grad=True)
 
     custom_result_1 = custom_tensor.reshape(shape)
@@ -90,12 +90,12 @@ _CONCAT_CASES = [
 
 @mark.parametrize("value, axis", _CONCAT_CASES)
 def test_concat(value: ArrayLike, axis: int) -> None:
-    custom_tensor = Tensor(value=value)
+    custom_tensor = Tensor(value=value, requires_dL=True)
     torch_tensor = torch.tensor(value, dtype=torch.float32, requires_grad=True)
     custom_input = [custom_tensor, custom_tensor]
     torch_input = [torch_tensor, torch_tensor]
 
-    custom_result = concat(custom_input, axis=axis)  # type: ignore
+    custom_result = concat(custom_input, axis=axis)
     torch_result = torch.concat(torch_input, dim=axis)
     assert_array_equal(custom_result.value, torch_result.detach().numpy())
 
@@ -127,8 +127,8 @@ def test_binary_op(
     operand_2: ArrayLike,
     fn: Callable[[Tensor | torch.Tensor, Tensor | torch.Tensor], Tensor | torch.Tensor],
 ) -> None:
-    custom_tensor_1 = Tensor(value=operand_1)
-    custom_tensor_2 = Tensor(value=operand_2)
+    custom_tensor_1 = Tensor(value=operand_1, requires_dL=True)
+    custom_tensor_2 = Tensor(value=operand_2, requires_dL=True)
     torch_tensor_1 = torch.tensor(operand_1, dtype=torch.float32, requires_grad=True)
     torch_tensor_2 = torch.tensor(operand_2, dtype=torch.float32, requires_grad=True)
 
@@ -143,6 +143,8 @@ def test_binary_op(
 
     custom_result.backprop()  # type: ignore
     torch_result.backward(torch.ones_like(torch_result))  # type: ignore
+    assert custom_tensor_1.dL is not None
+    assert custom_tensor_2.dL is not None
     assert_allclose(
         custom_tensor_1.dL,
         torch_tensor_1.grad.numpy(),  # type: ignore
@@ -193,7 +195,7 @@ def test_binary_op_accumulation(
     value: ArrayLike,
     fn: Callable[[Tensor | torch.Tensor, Tensor | torch.Tensor], Tensor | torch.Tensor],
 ) -> None:
-    custom_tensor = Tensor(value=value)
+    custom_tensor = Tensor(value=value, requires_dL=True)
     torch_tensor = torch.tensor(value, dtype=torch.float32, requires_grad=True)
 
     custom_result = fn(custom_tensor, custom_tensor)
@@ -207,6 +209,7 @@ def test_binary_op_accumulation(
 
     custom_result.backprop()  # type: ignore
     torch_result.backward(torch.ones_like(torch_result))  # type: ignore
+    assert custom_tensor.dL is not None
     assert_allclose(
         custom_tensor.dL,
         torch_tensor.grad.numpy(),  # type: ignore
@@ -243,7 +246,7 @@ def test_methods(
     value: ArrayLike,
     fn: Callable[[Tensor | torch.Tensor], Tensor | torch.Tensor],
 ) -> None:
-    custom_tensor = Tensor(value=value)
+    custom_tensor = Tensor(value=value, requires_dL=True)
     torch_tensor = torch.tensor(value, dtype=torch.float32, requires_grad=True)
 
     custom_result_1 = fn(custom_tensor)
@@ -262,6 +265,7 @@ def test_methods(
     custom_result_2.backprop()  # type: ignore
     torch_result_1.backward(torch.ones_like(torch_result_1))  # type: ignore
     torch_result_2.backward(torch.ones_like(torch_result_2))  # type: ignore
+    assert custom_tensor.dL is not None
     assert_allclose(
         custom_tensor.dL,
         torch_tensor.grad.numpy(),  # type: ignore
@@ -307,7 +311,7 @@ def test_reduction(
         Tensor | torch.Tensor,
     ],
 ) -> None:
-    custom_tensor = Tensor(value=value)
+    custom_tensor = Tensor(value=value, requires_dL=True)
     torch_tensor = torch.tensor(value, dtype=torch.float32, requires_grad=True)
 
     custom_result_1 = fn(custom_tensor, axis, keepdims)
@@ -326,6 +330,7 @@ def test_reduction(
     custom_result_2.backprop()  # type: ignore
     torch_result_1.backward(torch.ones_like(torch_result_1))  # type: ignore
     torch_result_2.backward(torch.ones_like(torch_result_2))  # type: ignore
+    assert custom_tensor.dL is not None
     assert_allclose(
         custom_tensor.dL,
         torch_tensor.grad.numpy(),  # type: ignore

@@ -1,178 +1,11 @@
-from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import IntEnum, auto
-from types import MappingProxyType
 from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 _SupportedType = np.float32
-
-
-# set eq to false to restore identity based comparison
-@dataclass(slots=True, eq=False)
-class Constant:
-    # let this class handle operations involving a left hand numpy array, tensors will inherit this
-    __array_ufunc__ = None
-    value: NDArray[_SupportedType]
-
-    def __init__(self, value: ArrayLike | Constant) -> None:
-        if isinstance(value, Constant):
-            value = value.value
-        if not isinstance(value, np.ndarray):
-            # if the given value is not coercible to the supported type, this will throw an error
-            value = np.array(value, dtype=_SupportedType)
-        if value.dtype != _SupportedType:
-            # if the user does pass a numpy array, ensure the dtype is of the supported type
-            raise TypeError(f"unsupported dtype, found {value.dtype}")
-
-        self.value = value
-
-    @property
-    def dtype(self) -> np.dtype:
-        return self.value.dtype
-
-    @property
-    def shape(self) -> tuple[int, ...]:
-        return self.value.shape
-
-    def __getitem__(self, i: int | slice | tuple[int | slice, ...]) -> Constant:
-        # if the passed in slice is invalid, numpy will throw an error
-        return Constant(value=self.value[i])
-
-    def reshape(self, shape: tuple[int, ...]) -> Constant:
-        # if the passed in shape is invalid, numpy will throw an error
-        return Constant(value=self.value.reshape(shape))
-
-    def __add__(self, operand_2: ArrayLike | Constant) -> Constant:
-        if not isinstance(operand_2, Constant):
-            operand_2 = Constant(value=operand_2)
-        return Constant(value=self.value + operand_2.value)
-
-    def __radd__(self, operand_1: ArrayLike) -> Constant:
-        wrapped = Constant(value=operand_1)
-        return Constant(value=wrapped.value + self.value)
-
-    def __neg__(self) -> Constant:
-        return Constant(value=-self.value)
-
-    def __sub__(self, operand_2: ArrayLike | Constant) -> Constant:
-        if not isinstance(operand_2, Constant):
-            operand_2 = Constant(value=operand_2)
-        return Constant(value=self.value - operand_2.value)
-
-    def __rsub__(self, operand_1: ArrayLike) -> Constant:
-        wrapped = Constant(value=operand_1)
-        return Constant(value=wrapped.value - self.value)
-
-    def __mul__(self, operand_2: ArrayLike | Constant) -> Constant:
-        if not isinstance(operand_2, Constant):
-            operand_2 = Constant(value=operand_2)
-        return Constant(value=self.value * operand_2.value)
-
-    def __rmul__(self, operand_1: ArrayLike) -> Constant:
-        wrapped = Constant(value=operand_1)
-        return Constant(value=wrapped.value * self.value)
-
-    def __truediv__(self, denominator: ArrayLike | Constant) -> Constant:
-        if not isinstance(denominator, Constant):
-            denominator = Constant(value=denominator)
-        return Constant(value=self.value / denominator.value)
-
-    def __rtruediv__(self, numerator: ArrayLike) -> Constant:
-        wrapped = Constant(value=numerator)
-        return Constant(value=wrapped.value / self.value)
-
-    def __pow__(self, exponent: ArrayLike | Constant) -> Constant:
-        if not isinstance(exponent, Constant):
-            exponent = Constant(value=exponent)
-        return Constant(value=self.value**exponent.value)
-
-    def __rpow__(self, base: ArrayLike) -> Constant:
-        wrapped = Constant(value=base)
-        return Constant(value=wrapped.value**self.value)
-
-    def __matmul__(self, matrix_2: ArrayLike | Constant) -> Constant:
-        if not isinstance(matrix_2, Constant):
-            matrix_2 = Constant(value=matrix_2)
-        if len(self.shape) < 2:
-            raise ValueError(
-                f"matrix multiplication requires at least 2 dimensions, found shape {self.shape}"
-            )
-        if len(matrix_2.shape) < 2:
-            raise ValueError(
-                f"matrix multiplication requires at least 2 dimensions, found shape {matrix_2.shape}"
-            )
-        return Constant(value=self.value @ matrix_2.value)
-
-    def __rmatmul__(self, matrix_1: ArrayLike) -> Constant:
-        wrapped = Constant(value=matrix_1)
-        if len(self.shape) < 2:
-            raise ValueError(
-                f"matrix multiplication requires at least 2 dimensions, found shape {self.shape}"
-            )
-        if len(wrapped.shape) < 2:
-            raise ValueError(
-                f"matrix multiplication requires at least 2 dimensions, found shape {wrapped.shape}"
-            )
-        return Constant(value=wrapped.value @ self.value)
-
-    @property
-    def T(self) -> Constant:
-        # T only creates a view but there is no need to copy because there are no inplace operations
-        return Constant(value=self.value.T)
-
-    @property
-    def mT(self) -> Constant:
-        if len(self.shape) < 2:
-            raise ValueError(
-                f"matrix transpose requires at least 2 dimensions, found shape {self.shape}"
-            )
-        # swapaxes only creates a view but there is no need to copy because there are no inplace operations
-        return Constant(value=np.swapaxes(self.value, -1, -2))
-
-    def abs(self) -> Constant:
-        return Constant(value=np.abs(self.value))
-
-    def exp(self) -> Constant:
-        return Constant(value=np.exp(self.value))
-
-    def log(self) -> Constant:
-        return Constant(value=np.log(self.value))
-
-    def sum(
-        self, axis: int | tuple[int, ...] | None = None, keepdims: bool = False
-    ) -> Constant:
-        # using numpy to check if passed in parameters are valid
-        return Constant(value=np.sum(self.value, axis=axis, keepdims=keepdims))
-
-    def mean(
-        self, axis: int | tuple[int, ...] | None = None, keepdims: bool = False
-    ) -> Constant:
-        # using numpy to check if passed in parameters are valid
-        return Constant(value=np.mean(self.value, axis=axis, keepdims=keepdims))
-
-    def sigmoid(self) -> Constant:
-        # numerically stable sigmoid to prevent division by inf when -ve values are massive
-        return Constant(
-            value=np.where(
-                self.value >= 0,
-                1 / (1 + np.exp(-self.value)),
-                np.exp(self.value) / (1 + np.exp(self.value)),
-            )
-        )
-
-    def tanh(self) -> Constant:
-        return Constant(value=np.tanh(self.value))
-
-    def relu(self) -> Constant:
-        return Constant(value=np.where(self.value > 0, self.value, 0))
-
-    def backprop(self) -> None:
-        raise NotImplementedError("cannot run backpropagation on a constant")
-
-
 _CONTEXT_SLICE = "slice"
 _CONTEXT_AXIS = "axis"
 _CONTEXT_KEEPDIMS = "keepdims"
@@ -199,167 +32,272 @@ def _reverse_broadcast(
 
 
 def _backprop_slice(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    i = tensor.context[_CONTEXT_SLICE]
-    np.add.at(operand.dL, i, tensor.dL)  # type: ignore
+    # all assertions are for type narrowing only
+    assert tensor.dL is not None
+    assert tensor._operands
+    assert tensor._context
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    i = tensor._context[_CONTEXT_SLICE]
+    np.add.at(operand.dL, i, tensor.dL)
 
 
 def _backprop_reshape(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += tensor.dL.reshape(operand.shape)  # type: ignore
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    operand.dL += tensor.dL.reshape(operand.shape)
 
 
 def _backprop_concat(tensor: Tensor) -> None:
-    axis = tensor.context[_CONTEXT_AXIS]
+    assert tensor.dL is not None
+    assert tensor._operands
+    assert tensor._context
+
+    axis = tensor._context[_CONTEXT_AXIS]
     # getting the indices to split by along the axis that was concatenated
-    split_i = np.cumsum([operand.value.shape[axis] for operand in tensor.operands[:-1]])
-    dLs = np.split(tensor.dL, indices_or_sections=split_i, axis=axis)
-    for operand, dL in zip(tensor.operands, dLs):
+    i = np.cumsum([operand.value.shape[axis] for operand in tensor._operands[:-1]])
+    dLs = np.split(tensor.dL, indices_or_sections=i, axis=axis)
+    for operand, dL in zip(tensor._operands, dLs):
+        assert operand.dL is not None
+
         if type(operand) is Tensor:
             operand.dL += dL
 
 
 def _backprop_add(tensor: Tensor) -> None:
-    operand_1, operand_2 = tensor.operands
-    if type(operand_1) is Tensor:
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand_1, operand_2 = tensor._operands
+    if operand_1.dL is not None:
         operand_1.dL += _reverse_broadcast(tensor.dL, operand_1.shape)
-    if type(operand_2) is Tensor:
+    if operand_2.dL is not None:
         operand_2.dL += _reverse_broadcast(tensor.dL, operand_2.shape)
 
 
 def _backprop_neg(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL -= tensor.dL  # type: ignore
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    operand.dL -= tensor.dL
 
 
 def _backprop_sub(tensor: Tensor) -> None:
-    operand_1, operand_2 = tensor.operands
-    if type(operand_1) is Tensor:
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand_1, operand_2 = tensor._operands
+    if operand_1.dL is not None:
         operand_1.dL += _reverse_broadcast(tensor.dL, operand_1.shape)
-    if type(operand_2) is Tensor:
+    if operand_2.dL is not None:
         operand_2.dL -= _reverse_broadcast(tensor.dL, operand_2.shape)
 
 
 def _backprop_mul(tensor: Tensor) -> None:
-    operand_1, operand_2 = tensor.operands
-    if type(operand_1) is Tensor:
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand_1, operand_2 = tensor._operands
+    if operand_1.dL is not None:
         operand_1.dL += _reverse_broadcast(tensor.dL * operand_2.value, operand_1.shape)
-    if type(operand_2) is Tensor:
+    if operand_2.dL is not None:
         operand_2.dL += _reverse_broadcast(tensor.dL * operand_1.value, operand_2.shape)
 
 
 def _backprop_div(tensor: Tensor) -> None:
-    numerator, denominator = tensor.operands
-    if type(numerator) is Tensor:
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    numerator, denominator = tensor._operands
+    if numerator.dL is not None:
         numerator.dL += _reverse_broadcast(
             tensor.dL / denominator.value, numerator.shape
         )
-    if type(denominator) is Tensor:
+    if denominator.dL is not None:
         denominator.dL += _reverse_broadcast(
             tensor.dL * -numerator.value / denominator.value**2, denominator.shape
         )
 
 
 def _backprop_pow(tensor: Tensor) -> None:
-    base, exponent = tensor.operands
-    if type(base) is Tensor:
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    base, exponent = tensor._operands
+    if base.dL is not None:
         base.dL += _reverse_broadcast(
             tensor.dL * exponent.value * base.value ** (exponent.value - 1), base.shape
         )
-    if type(exponent) is Tensor:
+    if exponent.dL is not None:
         exponent.dL += _reverse_broadcast(
             tensor.dL * tensor.value * np.log(base.value), exponent.shape
         )
 
 
 def _backprop_matmul(tensor: Tensor) -> None:
-    matrix_1, matrix_2 = tensor.operands
-    if type(matrix_1) is Tensor:
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    matrix_1, matrix_2 = tensor._operands
+    if matrix_1.dL is not None:
         # using swapaxes prevents transposing batch dimensions if any
         matrix_1.dL += _reverse_broadcast(
             tensor.dL @ np.swapaxes(matrix_2.value, -1, -2), matrix_1.shape
         )
-    if type(matrix_2) is Tensor:
+    if matrix_2.dL is not None:
         matrix_2.dL += _reverse_broadcast(
             np.swapaxes(matrix_1.value, -1, -2) @ tensor.dL, matrix_2.shape
         )
 
 
 def _backprop_T(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += tensor.dL.T  # type: ignore
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    operand.dL += tensor.dL.T
 
 
 def _backprop_mT(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += np.swapaxes(tensor.dL, -1, -2)  # type: ignore
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    operand.dL += np.swapaxes(tensor.dL, -1, -2)
 
 
 def _backprop_abs(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += tensor.dL * np.sign(operand.value)  # type: ignore
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    operand.dL += tensor.dL * np.sign(operand.value)
 
 
 def _backprop_exp(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += tensor.dL * tensor.value  # type: ignore
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    operand.dL += tensor.dL * tensor.value
 
 
 def _backprop_log(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += tensor.dL * (1 / operand.value)  # type: ignore
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    operand.dL += tensor.dL * (1 / operand.value)
 
 
 def _backprop_sum(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    axis = tensor.context[_CONTEXT_AXIS]
-    keepdims = tensor.context[_CONTEXT_KEEPDIMS]
+    assert tensor.dL is not None
+    assert tensor._operands
+    assert tensor._context
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    axis = tensor._context[_CONTEXT_AXIS]
+    keepdims = tensor._context[_CONTEXT_KEEPDIMS]
     if axis is not None and not keepdims:
         # if sum was over an axis but dimensions were not kept
         # then the incoming dL does not broadcast appropriately to reflect individual element contributions
         expanded_dL = np.expand_dims(tensor.dL, axis=axis)
-        operand.dL += expanded_dL  # type: ignore
+        operand.dL += expanded_dL
     else:
         # in any other case, the incoming dL does broadcast appropriately to reflect individual element contributions
-        operand.dL += tensor.dL  # type: ignore
+        operand.dL += tensor.dL
 
 
 def _backprop_mean(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    axis = tensor.context[_CONTEXT_AXIS]
-    keepdims = tensor.context[_CONTEXT_KEEPDIMS]
+    assert tensor.dL is not None
+    assert tensor._operands
+    assert tensor._context
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    axis = tensor._context[_CONTEXT_AXIS]
+    keepdims = tensor._context[_CONTEXT_KEEPDIMS]
     if axis is None:
         # if axis wasn't provided, the mean was calculated over a flattened array
         # the incoming dL is a scalar and thus broadcasts appropriately to reflect individual element contributions
-        operand.dL += tensor.dL / operand.value.size  # type: ignore
+        operand.dL += tensor.dL / operand.value.size
     elif keepdims:
         axis_size = operand.value.size // tensor.value.size
-        operand.dL += tensor.dL / axis_size  # type: ignore
+        operand.dL += tensor.dL / axis_size
     else:
         # if axis was provided but dimensions were not kept
         # then the incoming dL does not broadcast appropriately to reflect individual element contributions
         expanded_dL = np.expand_dims(tensor.dL, axis=axis)
         axis_size = operand.value.size // tensor.value.size
-        operand.dL += expanded_dL / axis_size  # type: ignore
+        operand.dL += expanded_dL / axis_size
 
 
 def _backprop_sigmoid(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += tensor.dL * tensor.value * (1 - tensor.value)  # type: ignore
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    operand.dL += tensor.dL * tensor.value * (1 - tensor.value)
 
 
 def _backprop_tanh(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += tensor.dL * (1 - tensor.value**2)  # type: ignore
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    operand.dL += tensor.dL * (1 - tensor.value**2)
 
 
 def _backprop_relu(tensor: Tensor) -> None:
-    operand = tensor.operands[0]
-    operand.dL += tensor.dL * np.where(operand.value > 0, 1, 0)  # type: ignore
+    assert tensor.dL is not None
+    assert tensor._operands
+
+    operand = tensor._operands[0]
+
+    assert operand.dL is not None
+
+    operand.dL += tensor.dL * np.where(operand.value > 0, 1, 0)
 
 
 class _Operation(IntEnum):
-    NONE = auto()
     SLICE = auto()
     RESHAPE = auto()
     CONCAT = auto()
@@ -405,127 +343,234 @@ _JUMP_TABLE = {
     _Operation.RELU: _backprop_relu,
 }
 
-# an error will be thrown if there is an attempt to mutate this singleton
-_MAPPING_SINGLETON = MappingProxyType({})
 
-
+# set eq to false to restore identity based comparison
 @dataclass(slots=True, eq=False)
-class Tensor(Constant):
-    dL: NDArray[_SupportedType]
-    # all default values here are singletons
-    operands: tuple[Constant, ...] = ()
-    operation: _Operation = _Operation.NONE
-    context: Mapping[str, Any] = _MAPPING_SINGLETON
+class Tensor:
+    # let this class handle operations when numpy arrays are the left hand operand
+    __array_ufunc__ = None
+
+    value: NDArray[_SupportedType]
+    dL: NDArray[_SupportedType] | None
+    _operands: tuple[Tensor, ...] | None
+    _operation: _Operation | None
+    _context: dict[str, Any] | None
 
     def __init__(
         self,
-        value: ArrayLike | Constant,
-        operands: tuple[Constant, ...] = (),
-        operation: _Operation = _Operation.NONE,
-        context: Mapping[str, Any] = _MAPPING_SINGLETON,
+        value: ArrayLike | Tensor,
+        requires_dL: bool = False,
+        operands: tuple[Tensor, ...] = (),
+        operation: _Operation | None = None,
+        context: dict[str, Any] | None = None,
     ) -> None:
-        super().__init__(value)
-        self.dL = np.zeros_like(self.value)
-        self.operands = operands
-        self.operation = operation
-        self.context = context
+        if isinstance(value, Tensor):
+            value = value.value
+        if not isinstance(value, np.ndarray):
+            # if the given value is not coercible to the supported type, this will throw an error
+            value = np.array(value, dtype=_SupportedType)
+        if value.dtype != _SupportedType:
+            # if the user does pass a numpy array, ensure the dtype is of the supported type
+            raise TypeError(f"unsupported dtype, found {value.dtype}")
+
+        self.value = value
+        self.dL = np.zeros_like(self.value) if requires_dL else None
+        self._operands = operands
+        self._operation = operation
+        self._context = context
+
+    @property
+    def shape(self) -> tuple[int, ...]:
+        return self.value.shape
+
+    @property
+    def dtype(self) -> np.dtype:
+        return self.value.dtype
 
     def __getitem__(self, i: int | slice | tuple[int | slice, ...]) -> Tensor:
+        # if the passed in slice is invalid, numpy will throw an error
         new_value = self.value[i]
-        context = {_CONTEXT_SLICE: i}
-        return Tensor(
-            value=new_value,
-            operands=(self,),
-            operation=_Operation.SLICE,
-            context=context,
-        )
+        if self.dL is not None:
+            context = {_CONTEXT_SLICE: i}
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.SLICE,
+                context=context,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def reshape(self, shape: tuple[int, ...]) -> Tensor:
+        # if the passed in shape is invalid, numpy will throw an error
         new_value = self.value.reshape(shape)
-        return Tensor(value=new_value, operands=(self,), operation=_Operation.RESHAPE)
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.RESHAPE,
+            )
+        else:
+            return Tensor(value=new_value)
 
-    def __add__(self, operand_2: ArrayLike | Constant) -> Tensor:
-        if not isinstance(operand_2, Constant):
-            operand_2 = Constant(value=operand_2)
+    def __add__(self, operand_2: ArrayLike | Tensor) -> Tensor:
+        if not isinstance(operand_2, Tensor):
+            operand_2 = Tensor(value=operand_2)
+
         new_value = self.value + operand_2.value
-        return Tensor(
-            value=new_value, operands=(self, operand_2), operation=_Operation.ADD
-        )
+        if self.dL is not None or operand_2.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self, operand_2),
+                operation=_Operation.ADD,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def __radd__(self, operand_1: ArrayLike) -> Tensor:
-        wrapped = Constant(value=operand_1)
-        new_value = wrapped.value + self.value
-        return Tensor(
-            value=new_value, operands=(wrapped, self), operation=_Operation.ADD
-        )
+        tensor_1 = Tensor(value=operand_1)
+        new_value = tensor_1.value + self.value
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(tensor_1, self),
+                operation=_Operation.ADD,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def __neg__(self) -> Tensor:
         new_value = -self.value
-        return Tensor(value=new_value, operands=(self,), operation=_Operation.NEG)
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.NEG,
+            )
+        else:
+            return Tensor(value=new_value)
 
-    def __sub__(self, operand_2: ArrayLike | Constant) -> Tensor:
-        if not isinstance(operand_2, Constant):
-            operand_2 = Constant(value=operand_2)
+    def __sub__(self, operand_2: ArrayLike | Tensor) -> Tensor:
+        if not isinstance(operand_2, Tensor):
+            operand_2 = Tensor(value=operand_2)
+
         new_value = self.value - operand_2.value
-        return Tensor(
-            value=new_value, operands=(self, operand_2), operation=_Operation.SUB
-        )
+        if self.dL is not None or operand_2.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self, operand_2),
+                operation=_Operation.SUB,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def __rsub__(self, operand_1: ArrayLike) -> Tensor:
-        wrapped = Constant(value=operand_1)
-        new_value = wrapped.value - self.value
-        return Tensor(
-            value=new_value, operands=(wrapped, self), operation=_Operation.SUB
-        )
+        tensor_1 = Tensor(value=operand_1)
+        new_value = tensor_1.value - self.value
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(tensor_1, self),
+                operation=_Operation.SUB,
+            )
+        else:
+            return Tensor(value=new_value)
 
-    def __mul__(self, operand_2: ArrayLike | Constant) -> Tensor:
-        if not isinstance(operand_2, Constant):
-            operand_2 = Constant(value=operand_2)
+    def __mul__(self, operand_2: ArrayLike | Tensor) -> Tensor:
+        if not isinstance(operand_2, Tensor):
+            operand_2 = Tensor(value=operand_2)
+
         new_value = self.value * operand_2.value
-        return Tensor(
-            value=new_value, operands=(self, operand_2), operation=_Operation.MUL
-        )
+        if self.dL is not None or operand_2.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self, operand_2),
+                operation=_Operation.MUL,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def __rmul__(self, operand_1: ArrayLike) -> Tensor:
-        wrapped = Constant(value=operand_1)
-        new_value = wrapped.value * self.value
-        return Tensor(
-            value=new_value, operands=(wrapped, self), operation=_Operation.MUL
-        )
+        tensor_1 = Tensor(value=operand_1)
+        new_value = tensor_1.value * self.value
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(tensor_1, self),
+                operation=_Operation.MUL,
+            )
+        else:
+            return Tensor(value=new_value)
 
-    def __truediv__(self, denominator: ArrayLike | Constant) -> Tensor:
-        if not isinstance(denominator, Constant):
-            denominator = Constant(value=denominator)
+    def __truediv__(self, denominator: ArrayLike | Tensor) -> Tensor:
+        if not isinstance(denominator, Tensor):
+            denominator = Tensor(value=denominator)
+
         new_value = self.value / denominator.value
-        return Tensor(
-            value=new_value, operands=(self, denominator), operation=_Operation.DIV
-        )
+        if self.dL is not None or denominator.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self, denominator),
+                operation=_Operation.DIV,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def __rtruediv__(self, numerator: ArrayLike) -> Tensor:
-        wrapped = Constant(value=numerator)
-        new_value = wrapped.value / self.value
-        return Tensor(
-            value=new_value, operands=(wrapped, self), operation=_Operation.DIV
-        )
+        tensor_1 = Tensor(value=numerator)
+        new_value = tensor_1.value / self.value
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(tensor_1, self),
+                operation=_Operation.DIV,
+            )
+        else:
+            return Tensor(value=new_value)
 
-    def __pow__(self, exponent: ArrayLike | Constant) -> Tensor:
-        if not isinstance(exponent, Constant):
-            exponent = Constant(value=exponent)
+    def __pow__(self, exponent: ArrayLike | Tensor) -> Tensor:
+        if not isinstance(exponent, Tensor):
+            exponent = Tensor(value=exponent)
+
         new_value = self.value**exponent.value
-        return Tensor(
-            value=new_value, operands=(self, exponent), operation=_Operation.POW
-        )
+        if self.dL is not None or exponent.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self, exponent),
+                operation=_Operation.POW,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def __rpow__(self, base: ArrayLike) -> Tensor:
-        wrapped = Constant(value=base)
-        new_value = wrapped.value**self.value
-        return Tensor(
-            value=new_value, operands=(wrapped, self), operation=_Operation.POW
-        )
+        tensor_1 = Tensor(value=base)
+        new_value = tensor_1.value**self.value
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(tensor_1, self),
+                operation=_Operation.POW,
+            )
+        else:
+            return Tensor(value=new_value)
 
-    def __matmul__(self, matrix_2: ArrayLike | Constant) -> Tensor:
-        if not isinstance(matrix_2, Constant):
-            matrix_2 = Constant(value=matrix_2)
+    def __matmul__(self, matrix_2: ArrayLike | Tensor) -> Tensor:
+        if not isinstance(matrix_2, Tensor):
+            matrix_2 = Tensor(value=matrix_2)
+
         if len(self.shape) < 2:
             raise ValueError(
                 f"matrix multiplication requires at least 2 dimensions, found shape {self.shape}"
@@ -534,13 +579,21 @@ class Tensor(Constant):
             raise ValueError(
                 f"matrix multiplication requires at least 2 dimensions, found shape {matrix_2.shape}"
             )
+
         new_value = self.value @ matrix_2.value
-        return Tensor(
-            value=new_value, operands=(self, matrix_2), operation=_Operation.MATMUL
-        )
+        if self.dL is not None or matrix_2.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self, matrix_2),
+                operation=_Operation.MATMUL,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def __rmatmul__(self, matrix_1: ArrayLike) -> Tensor:
-        wrapped = Constant(value=matrix_1)
+        wrapped = Tensor(value=matrix_1)
+
         if len(self.shape) < 2:
             raise ValueError(
                 f"matrix multiplication requires at least 2 dimensions, found shape {self.shape}"
@@ -549,15 +602,31 @@ class Tensor(Constant):
             raise ValueError(
                 f"matrix multiplication requires at least 2 dimensions, found shape {wrapped.shape}"
             )
+
         new_value = wrapped.value @ self.value
-        return Tensor(
-            value=new_value, operands=(wrapped, self), operation=_Operation.MATMUL
-        )
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(wrapped, self),
+                operation=_Operation.MATMUL,
+            )
+        else:
+            return Tensor(value=new_value)
 
     @property
     def T(self) -> Tensor:
+        # T only creates a view but there is no need to copy because there are no inplace operations
         new_value = self.value.T
-        return Tensor(value=new_value, operands=(self,), operation=_Operation.T)
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.T,
+            )
+        else:
+            return Tensor(value=new_value)
 
     @property
     def mT(self) -> Tensor:
@@ -565,60 +634,129 @@ class Tensor(Constant):
             raise ValueError(
                 f"matrix transpose requires at least 2 dimensions, found shape {self.shape}"
             )
+
+        # swapaxes only creates a view but there is no need to copy because there are no inplace operations
         new_value = np.swapaxes(self.value, -1, -2)
-        return Tensor(value=new_value, operands=(self,), operation=_Operation.MT)
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.MT,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def abs(self) -> Tensor:
         new_value = np.abs(self.value)
-        return Tensor(value=new_value, operands=(self,), operation=_Operation.ABS)
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.ABS,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def exp(self) -> Tensor:
         new_value = np.exp(self.value)
-        return Tensor(value=new_value, operands=(self,), operation=_Operation.EXP)
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.EXP,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def log(self) -> Tensor:
         new_value = np.log(self.value)
-        return Tensor(value=new_value, operands=(self,), operation=_Operation.LOG)
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.LOG,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def sum(
         self, axis: int | tuple[int, ...] | None = None, keepdims: bool = False
     ) -> Tensor:
+        # using numpy to check if passed in parameters are valid
         new_value = np.sum(self.value, axis=axis, keepdims=keepdims)
-        context = {_CONTEXT_AXIS: axis, _CONTEXT_KEEPDIMS: keepdims}
-        return Tensor(
-            value=new_value,
-            operands=(self,),
-            operation=_Operation.SUM,
-            context=context,
-        )
+        if self.dL is not None:
+            context = {_CONTEXT_AXIS: axis, _CONTEXT_KEEPDIMS: keepdims}
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.SUM,
+                context=context,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def mean(
         self, axis: int | tuple[int, ...] | None = None, keepdims: bool = False
     ) -> Tensor:
+        # using numpy to check if passed in parameters are valid
         new_value = np.mean(self.value, axis=axis, keepdims=keepdims)
-        context = {_CONTEXT_AXIS: axis, _CONTEXT_KEEPDIMS: keepdims}
-        return Tensor(
-            value=new_value,
-            operands=(self,),
-            operation=_Operation.MEAN,
-            context=context,
-        )
+        if self.dL is not None:
+            context = {_CONTEXT_AXIS: axis, _CONTEXT_KEEPDIMS: keepdims}
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.MEAN,
+                context=context,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def sigmoid(self) -> Tensor:
+        # numerically stable sigmoid to prevent division by inf when -ve values are massive
         new_value = np.where(
             self.value >= 0,
             1 / (1 + np.exp(-self.value)),
             np.exp(self.value) / (1 + np.exp(self.value)),
         )
-        return Tensor(value=new_value, operands=(self,), operation=_Operation.SIGMOID)
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.SIGMOID,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def tanh(self) -> Tensor:
         new_value = np.tanh(self.value)
-        return Tensor(value=new_value, operands=(self,), operation=_Operation.TANH)
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.TANH,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def relu(self) -> Tensor:
         new_value = np.where(self.value > 0, self.value, 0)
-        return Tensor(value=new_value, operands=(self,), operation=_Operation.RELU)
+        if self.dL is not None:
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.RELU,
+            )
+        else:
+            return Tensor(value=new_value)
 
     def _topo_sort(self) -> list[Tensor]:
         ordered, unordered_mirror = [], set()
@@ -627,11 +765,11 @@ class Tensor(Constant):
             top = stack[-1]
             if top not in visited:
                 visited.add(top)
-                if type(top) is Tensor and top.operands:
-                    # only want tensors with operands in the final list
-                    # tensors with no operands, and constants are pruned early
-                    for operand in top.operands:
-                        if type(operand) is Tensor and operand.operands:  # type: ignore
+                if top._operands:
+                    for operand in top._operands:
+                        if operand._operands:
+                            # only want tensors with operands (and thus operations) in the final list
+                            # tensors without any operands are pruned early
                             stack.append(operand)  # type: ignore
             else:
                 top = stack.pop()
@@ -642,26 +780,34 @@ class Tensor(Constant):
         return ordered
 
     def backprop(self) -> None:
+        if self.dL is None:
+            raise ValueError("cannot run backpropagation on a constant tensor")
+        if not self._operands:
+            raise ValueError("cannot run backpropagation on a leaf tensor")
+
         ordered = self._topo_sort()
         self.dL = np.ones_like(self.value)
         for tensor in reversed(ordered):
-            # tensors have already been checked to have operands and thus operations
-            _JUMP_TABLE[tensor.operation](tensor)
+            assert tensor._operation
+
+            # tensors have already been checked to have operands (and thus operations)
+            _JUMP_TABLE[tensor._operation](tensor)
 
 
-def concat(containers: list[Constant], axis: int = 0) -> Constant:
-    values = [container.value for container in containers]
-    return_tensor = any(type(container) is Tensor for container in containers)
+def concat(tensors: list[Tensor], axis: int = 0) -> Tensor:
+    values = [tensor.value for tensor in tensors]
+    grad_tracking = any(tensor.dL is not None for tensor in tensors)
 
     # using numpy to catch empty arrays or invalid axis
     new_value = np.concatenate(values, axis=axis)
-    if return_tensor:
+    if grad_tracking:
         context = {_CONTEXT_AXIS: axis}
         return Tensor(
             value=new_value,
-            operands=tuple(containers),
+            requires_dL=True,
+            operands=tuple(tensors),
             operation=_Operation.CONCAT,
             context=context,
         )
     else:
-        return Constant(value=new_value)
+        return Tensor(value=new_value)
