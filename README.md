@@ -1,10 +1,10 @@
 # tensor32
 
-tensor32 is a single precision tensor and deep learning library, it's primarily a playground where I implement algorithms adjacent to or used in deep learning from scratch. The core autograd engine is written entirely using Python and Numpy and tested against the equivalent in PyTorch. This project was heavily inspired by [micrograd](https://github.com/karpathy/micrograd) by Andrej Karpathy.
+tensor32 is a single precision tensor and deep learning library, it's primarily a playground where I implement algorithms adjacent to or used in deep learning, from scratch. The core autograd engine is written entirely using Python and Numpy and tested against the equivalent in PyTorch. This project was heavily inspired by [micrograd](https://github.com/karpathy/micrograd) by Andrej Karpathy.
 
 ### Examples
 
-Below is an [example](https://github.com/jundaemon/tensor32/blob/main/src/example.py) of how to train a rather simple model to solve XOR.
+Below is an [example](https://github.com/jundaemon/tensor32/blob/main/src/example_mlp.py) of how to train a rather simple model to solve XOR.
 
 ```python
 from tensor32 import Tensor, no_dL
@@ -48,5 +48,5 @@ git clone https://github.com/jundaemon/tensor32.git
 Once cloned, navigate to the root of the project and run:
 
 ```
-uv run src/example.py
+uv run src/example_mlp.py
 ```
