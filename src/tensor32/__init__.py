@@ -776,9 +776,9 @@ class Tensor:
 
     def backprop(self) -> None:
         if self.dL is None:
-            raise ValueError("cannot run backpropagation on a constant tensor")
+            raise ValueError("can't run backpropagation on a constant tensor")
         if not self._operands:
-            raise ValueError("cannot run backpropagation on a leaf tensor")
+            raise ValueError("can't run backpropagation on a leaf tensor")
 
         ordered = self._topo_sort()
         self.dL = np.ones_like(self.value)

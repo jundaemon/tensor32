@@ -21,7 +21,7 @@ class SGD(Optimizer):
         weight_decay: float = 0,
     ) -> None:
         if any(tensor.dL is None for tensor in params):
-            raise ValueError("cannot update weights when dL is not tracked")
+            raise ValueError("can't update weights when dL is not tracked")
         if lr < 0:
             raise ValueError(f"learning rate can't be less than 0, found {lr}")
         if momentum < 0:
@@ -43,14 +43,14 @@ class SGD(Optimizer):
 
     def step(self) -> None:
         if any(tensor.dL is None for tensor in self.weights):
-            raise ValueError("cannot update weights when dL is not tracked")
+            raise ValueError("can't update weights when dL is not tracked")
 
         if self.velocities:
             for tensor, velocity in zip(self.weights, self.velocities):
                 # assertions for type narrowing only
                 assert tensor.dL is not None
 
-                # update velocity before weight update
+                # scale dL and update velocity before weight update
                 velocity *= self.momentum
                 velocity += tensor.dL + self.weight_decay * tensor.value
                 tensor.value -= self.lr * velocity
@@ -61,6 +61,9 @@ class SGD(Optimizer):
                 tensor.value -= self.lr * (tensor.dL + self.weight_decay * tensor.value)
 
     def zero_dL(self) -> None:
+        if any(tensor.dL is None for tensor in self.weights):
+            raise ValueError("can't zero out dL when it's not tracked")
+
         for tensor in self.weights:
             assert tensor.dL is not None
 
@@ -78,7 +81,7 @@ class RMSProp(Optimizer):
         weight_decay: float = 0,
     ) -> None:
         if any(tensor.dL is None for tensor in params):
-            raise ValueError("cannot update weights when dL is not tracked")
+            raise ValueError("can't update weights when dL is not tracked")
         if lr < 0:
             raise ValueError(f"learning rate can't be less than 0, found {lr}")
         if not (0 <= alpha < 1):
@@ -93,6 +96,8 @@ class RMSProp(Optimizer):
         self.weights = params
         self.lr = lr
         self.alpha = alpha
+        # keeps track of a moving average of past squared dL per parameter
+        # providing a suited, scaled learning rate for each update
         self.moving_averages = tuple(np.zeros_like(tensor.value) for tensor in params)
         self.eps = eps
         self.momentum = momentum
@@ -105,7 +110,7 @@ class RMSProp(Optimizer):
 
     def step(self) -> None:
         if any(tensor.dL is None for tensor in self.weights):
-            raise ValueError("cannot update weights when dL is not tracked")
+            raise ValueError("can't update weights when dL is not tracked")
 
         if self.velocities:
             for tensor, moving_average, velocity in zip(
@@ -113,7 +118,7 @@ class RMSProp(Optimizer):
             ):
                 assert tensor.dL is not None
 
-                # update dL then moving average then velocity, before weight update
+                # scale dL then update moving average and velocity before weight update
                 dL = tensor.dL + self.weight_decay * tensor.value
                 moving_average *= self.alpha
                 moving_average += (1 - self.alpha) * dL**2
@@ -130,6 +135,85 @@ class RMSProp(Optimizer):
                 tensor.value -= self.lr * dL / (np.sqrt(moving_average) + self.eps)
 
     def zero_dL(self) -> None:
+        if any(tensor.dL is None for tensor in self.weights):
+            raise ValueError("can't zero out dL when it's not tracked")
+
+        for tensor in self.weights:
+            assert tensor.dL is not None
+
+            tensor.dL.fill(0)
+
+
+class Adam(Optimizer):
+    def __init__(
+        self,
+        params: tuple[Tensor, ...],
+        lr: float = 1e-3,
+        betas: tuple[float, float] = (0.9, 0.999),
+        eps: float = 1e-8,
+        weight_decay: float = 0,
+    ) -> None:
+        if any(tensor.dL is None for tensor in params):
+            raise ValueError("can't update weights when dL is not tracked")
+        if lr < 0:
+            raise ValueError(f"learning rate can't be less than 0, found {lr}")
+        if not (0 <= betas[0] < 1):
+            raise ValueError(
+                f"beta at index 0 must be in range [0, 1), found {betas[0]}"
+            )
+        if not (0 <= betas[1] < 1):
+            raise ValueError(
+                f"beta at index 1 must be in range [0, 1), found {betas[1]}"
+            )
+        if eps < 0:
+            raise ValueError(f"epsilon can't be less than 0, found {eps}")
+        if weight_decay < 0:
+            raise ValueError(f"weight decay can't be less than 0, found {weight_decay}")
+
+        self.weights = params
+        self.lr = lr
+        self.beta_0 = betas[0]
+        # analagous to momentum
+        self.moment_estimates_0 = tuple(
+            np.zeros_like(tensor.value) for tensor in params
+        )
+        # analagous to moving averages in RMSProp
+        self.beta_1 = betas[1]
+        self.moment_estimates_1 = tuple(
+            np.zeros_like(tensor.value) for tensor in params
+        )
+        self.t = 1
+        self.eps = eps
+        self.weight_decay = weight_decay
+
+    def step(self) -> None:
+        if any(tensor.dL is None for tensor in self.weights):
+            raise ValueError("can't update weights when dL is not tracked")
+
+        for tensor, moment_estimate_0, moment_estimate_1 in zip(
+            self.weights, self.moment_estimates_0, self.moment_estimates_1
+        ):
+            assert tensor.dL is not None
+
+            # scale dL, update moment estimates and calculate bias corrections before weight update
+            dL = tensor.dL + self.weight_decay * tensor.value
+            moment_estimate_0 *= self.beta_0
+            moment_estimate_0 += (1 - self.beta_0) * dL
+            moment_estimate_1 *= self.beta_1
+            moment_estimate_1 += (1 - self.beta_1) * dL**2
+            # bias correction provides better moment estimates during early epochs
+            bias_corrected_0 = moment_estimate_0 / (1 - self.beta_0**self.t)
+            bias_corrected_1 = moment_estimate_1 / (1 - self.beta_1**self.t)
+            tensor.value -= (
+                bias_corrected_0 * self.lr / (np.sqrt(bias_corrected_1) + self.eps)
+            )
+
+        self.t += 1
+
+    def zero_dL(self) -> None:
+        if any(tensor.dL is None for tensor in self.weights):
+            raise ValueError("can't zero out dL when it's not tracked")
+
         for tensor in self.weights:
             assert tensor.dL is not None
 
