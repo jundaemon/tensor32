@@ -1,6 +1,6 @@
 # tensor32
 
-tensor32 is a single precision tensor and deep learning library, it's primarily a playground where I implement algorithms adjacent to or used in deep learning, from scratch. The core autograd engine is written entirely using Python and Numpy, and tested against the equivalent in PyTorch. This project was heavily inspired by [micrograd](https://github.com/karpathy/micrograd) by Andrej Karpathy.
+tensor32 is a single precision tensor and deep learning library, it's primarily a playground where I implement algorithms adjacent to or used in deep learning from scratch. The core autograd engine is written entirely using Python and Numpy and tested against the equivalent in PyTorch. This project was heavily inspired by [micrograd](https://github.com/karpathy/micrograd) by Andrej Karpathy.
 
 ### Examples
 
@@ -50,48 +50,3 @@ Once cloned, navigate to the root of the project and run:
 ```
 uv run src/example.py
 ```
-
-### Features
-
-Below are lists of supported features and features I plan to implement moving forward. The nested features are nice to haves that aren't prioritised as highly as the corresponding core algorithm, they will be implemented eventually, just not immediately. The lists are also non-exhaustive, more features will be added as I knock some down.
-
-#### Layers
-
-- [x] Linear
-- [ ] Dropout
-- [ ] LSTM
-  - [ ] dropout
-- [ ] Conv1D
-  - [ ] dilation
-- [ ] Conv2D
-  - [ ] dilation
-
-#### Activation functions
-
-- [x] Sigmoid
-- [x] Tanh
-- [x] ReLU
-
-#### Loss functions
-
-- [x] MSELoss
-  - [x] sum reduction
-  - [x] no reduction
-- [x] BCEWithLogitsLoss
-  - [x] sum reduction
-  - [x] no reduction
-
-#### Optimizers
-
-- [ ] SGD
-  - [x] momentum
-  - [x] coupled weight decay
-  - [ ] dampening
-  - [ ] nesterov momentum
-- [x] RMSProp
-  - [x] momentum
-  - [x] coupled weight decay
-- [x] Adam
-  - [x] coupled weight decay
-- [ ] AdamW
-  - [ ] decoupled weight decay
