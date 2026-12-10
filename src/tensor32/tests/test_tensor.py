@@ -7,19 +7,19 @@ from numpy.testing import assert_array_equal
 from numpy.typing import ArrayLike
 from pytest import mark
 
-from tensor32.tensor import Tensor, concat
+from tensor32 import Tensor, _SupportedType, concat
 
 _R_TOL = 1e-6
 _A_TOL = 1e-6
 
 _INSTANTIATION_CASES = [
     (1),
-    (np.float32(1)),
+    (_SupportedType(1)),
     ([1, 2, 3]),
     ([[1, 2, 3], [2, 3, 4]]),
     ((1, 2, 3)),
     (((1, 2, 3), (2, 3, 4))),
-    (np.array([1, 2, 3], np.float32)),
+    (np.array([1, 2, 3], _SupportedType)),
     (Tensor(value=1)),
 ]
 
@@ -50,9 +50,12 @@ def test_slice(value: ArrayLike, i: int | slice | tuple[int | slice, ...]) -> No
 
     custom_result_1.backprop()
     custom_result_2.backprop()
+
     torch_result_1.backward(torch.ones_like(torch_result_1))
     torch_result_2.backward(torch.ones_like(torch_result_2))
-    assert_array_equal(custom_tensor.dL, torch_tensor.grad.numpy())  # type: ignore
+    assert custom_tensor.dL is not None
+    assert torch_tensor.grad is not None
+    assert_array_equal(custom_tensor.dL, torch_tensor.grad.numpy())
 
 
 _RESHAPE_CASES = [
@@ -76,9 +79,12 @@ def test_reshape(value: ArrayLike, shape: tuple[int, ...]) -> None:
 
     custom_result_1.backprop()
     custom_result_2.backprop()
+
     torch_result_1.backward(torch.ones_like(torch_result_1))
     torch_result_2.backward(torch.ones_like(torch_result_2))
-    assert_array_equal(custom_tensor.dL, torch_tensor.grad.numpy())  # type: ignore
+    assert custom_tensor.dL is not None
+    assert torch_tensor.grad is not None
+    assert_array_equal(custom_tensor.dL, torch_tensor.grad.numpy())
 
 
 _CONCAT_CASES = [
@@ -92,6 +98,7 @@ _CONCAT_CASES = [
 def test_concat(value: ArrayLike, axis: int) -> None:
     custom_tensor = Tensor(value=value, requires_dL=True)
     torch_tensor = torch.tensor(value, dtype=torch.float32, requires_grad=True)
+
     custom_input = [custom_tensor, custom_tensor]
     torch_input = [torch_tensor, torch_tensor]
 
@@ -101,7 +108,9 @@ def test_concat(value: ArrayLike, axis: int) -> None:
 
     custom_result.backprop()
     torch_result.backward(torch.ones_like(torch_result))
-    assert_array_equal(custom_tensor.dL, torch_tensor.grad.numpy())  # type: ignore
+    assert custom_tensor.dL is not None
+    assert torch_tensor.grad is not None
+    assert_array_equal(custom_tensor.dL, torch_tensor.grad.numpy())
 
 
 _OP_ADD = lambda a, b: a + b
@@ -129,31 +138,36 @@ def test_binary_op(
 ) -> None:
     custom_tensor_1 = Tensor(value=operand_1, requires_dL=True)
     custom_tensor_2 = Tensor(value=operand_2, requires_dL=True)
+
     torch_tensor_1 = torch.tensor(operand_1, dtype=torch.float32, requires_grad=True)
     torch_tensor_2 = torch.tensor(operand_2, dtype=torch.float32, requires_grad=True)
 
     custom_result = fn(custom_tensor_1, custom_tensor_2)
     torch_result = fn(torch_tensor_1, torch_tensor_2)
+    assert isinstance(custom_result, Tensor)
+    assert isinstance(torch_result, torch.Tensor)
     assert_allclose(
-        custom_result.value,  # type: ignore
-        torch_result.detach().numpy(),  # type: ignore
+        custom_result.value,
+        torch_result.detach().numpy(),
         rtol=_R_TOL,
         atol=_A_TOL,
     )
 
-    custom_result.backprop()  # type: ignore
-    torch_result.backward(torch.ones_like(torch_result))  # type: ignore
+    custom_result.backprop()
+    torch_result.backward(torch.ones_like(torch_result))
     assert custom_tensor_1.dL is not None
     assert custom_tensor_2.dL is not None
+    assert torch_tensor_1.grad is not None
+    assert torch_tensor_2.grad is not None
     assert_allclose(
         custom_tensor_1.dL,
-        torch_tensor_1.grad.numpy(),  # type: ignore
+        torch_tensor_1.grad.numpy(),
         rtol=_R_TOL,
         atol=_A_TOL,
     )
     assert_allclose(
         custom_tensor_2.dL,
-        torch_tensor_2.grad.numpy(),  # type: ignore
+        torch_tensor_2.grad.numpy(),
         rtol=_R_TOL,
         atol=_A_TOL,
     )
@@ -163,30 +177,30 @@ _BINARY_OP_ACCUMULATION_CASES = [
     (1, _OP_ADD),
     ([1, 2, 3], _OP_ADD),
     ([[1, 2, 3], [2, 3, 4]], _OP_ADD),
-    (np.array([1, 2, 3], np.float32), _OP_ADD),
-    (np.array([[1, 2, 3], [2, 3, 4]], np.float32), _OP_ADD),
+    (np.array([1, 2, 3], _SupportedType), _OP_ADD),
+    (np.array([[1, 2, 3], [2, 3, 4]], _SupportedType), _OP_ADD),
     (1, _OP_SUB),
     ([1, 2, 3], _OP_SUB),
     ([[1, 2, 3], [2, 3, 4]], _OP_SUB),
-    (np.array([1, 2, 3], np.float32), _OP_SUB),
-    (np.array([[1, 2, 3], [2, 3, 4]], np.float32), _OP_SUB),
+    (np.array([1, 2, 3], _SupportedType), _OP_SUB),
+    (np.array([[1, 2, 3], [2, 3, 4]], _SupportedType), _OP_SUB),
     (1, _OP_MUL),
     ([1, 2, 3], _OP_MUL),
     ([[1, 2, 3], [2, 3, 4]], _OP_MUL),
-    (np.array([1, 2, 3], np.float32), _OP_MUL),
-    (np.array([[1, 2, 3], [2, 3, 4]], np.float32), _OP_MUL),
+    (np.array([1, 2, 3], _SupportedType), _OP_MUL),
+    (np.array([[1, 2, 3], [2, 3, 4]], _SupportedType), _OP_MUL),
     (1, _OP_DIV),
     ([1, 2, 3], _OP_DIV),
     ([[1, 2, 3], [2, 3, 4]], _OP_DIV),
-    (np.array([1, 2, 3], np.float32), _OP_DIV),
-    (np.array([[1, 2, 3], [2, 3, 4]], np.float32), _OP_DIV),
+    (np.array([1, 2, 3], _SupportedType), _OP_DIV),
+    (np.array([[1, 2, 3], [2, 3, 4]], _SupportedType), _OP_DIV),
     (1, _OP_POW),
     ([1, 2, 3], _OP_POW),
     ([[1, 2, 3], [2, 3, 4]], _OP_POW),
-    (np.array([1, 2, 3], np.float32), _OP_POW),
-    (np.array([[1, 2, 3], [2, 3, 4]], np.float32), _OP_POW),
+    (np.array([1, 2, 3], _SupportedType), _OP_POW),
+    (np.array([[1, 2, 3], [2, 3, 4]], _SupportedType), _OP_POW),
     ([[1, 2], [3, 4]], _OP_MATMUL),
-    (np.array([[1, 2], [3, 4]], np.float32), _OP_MATMUL),
+    (np.array([[1, 2], [3, 4]], _SupportedType), _OP_MATMUL),
 ]
 
 
@@ -200,19 +214,22 @@ def test_binary_op_accumulation(
 
     custom_result = fn(custom_tensor, custom_tensor)
     torch_result = fn(torch_tensor, torch_tensor)
+    assert isinstance(custom_result, Tensor)
+    assert isinstance(torch_result, torch.Tensor)
     assert_allclose(
-        custom_result.value,  # type: ignore
-        torch_result.detach().numpy(),  # type: ignore
+        custom_result.value,
+        torch_result.detach().numpy(),
         rtol=_R_TOL,
         atol=_A_TOL,
     )
 
-    custom_result.backprop()  # type: ignore
-    torch_result.backward(torch.ones_like(torch_result))  # type: ignore
+    custom_result.backprop()
+    torch_result.backward(torch.ones_like(torch_result))
     assert custom_tensor.dL is not None
+    assert torch_tensor.grad is not None
     assert_allclose(
         custom_tensor.dL,
-        torch_tensor.grad.numpy(),  # type: ignore
+        torch_tensor.grad.numpy(),
         rtol=_R_TOL,
         atol=_A_TOL,
     )
@@ -251,24 +268,29 @@ def test_methods(
 
     custom_result_1 = fn(custom_tensor)
     torch_result_1 = fn(torch_tensor)
+    assert isinstance(custom_result_1, Tensor)
+    assert isinstance(torch_result_1, torch.Tensor)
     assert_allclose(
-        custom_result_1.value,  # type: ignore
-        torch_result_1.detach().numpy(),  # type: ignore
+        custom_result_1.value,
+        torch_result_1.detach().numpy(),
         rtol=_R_TOL,
         atol=_A_TOL,
     )
 
     custom_result_2 = fn(custom_tensor)
     torch_result_2 = fn(torch_tensor)
+    assert isinstance(custom_result_2, Tensor)
+    assert isinstance(torch_result_2, torch.Tensor)
 
-    custom_result_1.backprop()  # type: ignore
-    custom_result_2.backprop()  # type: ignore
-    torch_result_1.backward(torch.ones_like(torch_result_1))  # type: ignore
-    torch_result_2.backward(torch.ones_like(torch_result_2))  # type: ignore
+    custom_result_1.backprop()
+    custom_result_2.backprop()
+    torch_result_1.backward(torch.ones_like(torch_result_1))
+    torch_result_2.backward(torch.ones_like(torch_result_2))
     assert custom_tensor.dL is not None
+    assert torch_tensor.grad is not None
     assert_allclose(
         custom_tensor.dL,
-        torch_tensor.grad.numpy(),  # type: ignore
+        torch_tensor.grad.numpy(),
         rtol=_R_TOL,
         atol=_A_TOL,
     )
@@ -316,24 +338,29 @@ def test_reduction(
 
     custom_result_1 = fn(custom_tensor, axis, keepdims)
     torch_result_1 = fn(torch_tensor, axis, keepdims)
+    assert isinstance(custom_result_1, Tensor)
+    assert isinstance(torch_result_1, torch.Tensor)
     assert_allclose(
-        custom_result_1.value,  # type: ignore
-        torch_result_1.detach().numpy(),  # type: ignore
+        custom_result_1.value,
+        torch_result_1.detach().numpy(),
         rtol=_R_TOL,
         atol=_A_TOL,
     )
 
     custom_result_2 = fn(custom_tensor, axis, keepdims)
     torch_result_2 = fn(torch_tensor, axis, keepdims)
+    assert isinstance(custom_result_2, Tensor)
+    assert isinstance(torch_result_2, torch.Tensor)
 
-    custom_result_1.backprop()  # type: ignore
-    custom_result_2.backprop()  # type: ignore
-    torch_result_1.backward(torch.ones_like(torch_result_1))  # type: ignore
-    torch_result_2.backward(torch.ones_like(torch_result_2))  # type: ignore
+    custom_result_1.backprop()
+    custom_result_2.backprop()
+    torch_result_1.backward(torch.ones_like(torch_result_1))
+    torch_result_2.backward(torch.ones_like(torch_result_2))
     assert custom_tensor.dL is not None
+    assert torch_tensor.grad is not None
     assert_allclose(
         custom_tensor.dL,
-        torch_tensor.grad.numpy(),  # type: ignore
+        torch_tensor.grad.numpy(),
         rtol=_R_TOL,
         atol=_A_TOL,
     )

@@ -1,10 +1,10 @@
-from abc import abstractmethod
+from abc import ABC, abstractmethod
 from typing import Literal
 
-from tensor32.tensor import Tensor
+from tensor32 import Tensor
 
 
-class Loss:
+class Loss(ABC):
     @abstractmethod
     def forward(self, predicted: Tensor, actual: Tensor) -> Tensor: ...
     @abstractmethod
@@ -20,12 +20,13 @@ class MSELoss(Loss):
 
     def forward(self, predicted: Tensor, actual: Tensor) -> Tensor:
         squared_error = (predicted - actual) ** 2
-        if self.reduction == "mean":
-            return squared_error.mean()
-        elif self.reduction == "sum":
-            return squared_error.sum()
-        else:
-            return squared_error
+        return (
+            squared_error.mean()
+            if self.reduction == "mean"
+            else squared_error.sum()
+            if self.reduction == "sum"
+            else squared_error
+        )
 
     def __call__(self, predicted: Tensor, actual: Tensor) -> Tensor:
         return self.forward(predicted=predicted, actual=actual)
@@ -38,17 +39,13 @@ class BCEWithLogitsLoss(Loss):
         pos_weight: Tensor | None = None,
         reduction: Literal["mean", "sum", "none"] = "mean",
     ) -> None:
-        if not weight:
-            weight = Tensor(value=1)
-        if not pos_weight:
-            pos_weight = Tensor(value=1)
         if reduction != "mean" and reduction != "sum" and reduction != "none":
             raise ValueError(f"unsupported reduction operand, found {reduction}")
 
         # applies manual rescaling factor to the loss of each element in a batch
-        self.weight = weight
+        self.weight = Tensor(value=1) if not weight else weight
         # applies manual scaling to the positive classes in actual
-        self.pos_weight = pos_weight
+        self.pos_weight = Tensor(value=1) if not pos_weight else pos_weight
         self.reduction = reduction
 
     def forward(self, predicted: Tensor, actual: Tensor) -> Tensor:
@@ -57,12 +54,13 @@ class BCEWithLogitsLoss(Loss):
             + (1 + (self.pos_weight - 1) * actual)
             * ((-predicted).relu() + (1 + (-predicted.abs()).exp()).log())
         )
-        if self.reduction == "mean":
-            return loss.mean()
-        elif self.reduction == "sum":
-            return loss.sum()
-        else:
-            return loss
+        return (
+            loss.mean()
+            if self.reduction == "mean"
+            else loss.sum()
+            if self.reduction == "sum"
+            else loss
+        )
 
     def __call__(self, predicted: Tensor, actual: Tensor) -> Tensor:
         return self.forward(predicted=predicted, actual=actual)

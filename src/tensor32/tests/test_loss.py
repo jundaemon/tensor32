@@ -7,24 +7,24 @@ from numpy.typing import NDArray
 from pytest import mark
 from torch import nn
 
+from tensor32 import Tensor, _SupportedType
 from tensor32.loss import BCEWithLogitsLoss, MSELoss
-from tensor32.tensor import Tensor
 from tensor32.tests.test_tensor import _A_TOL, _R_TOL
 
 _MSELOSS_CASES = [
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
         "mean",
     ),
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
         "sum",
     ),
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
         "none",
     ),
 ]
@@ -32,8 +32,8 @@ _MSELOSS_CASES = [
 
 @mark.parametrize("predicted, actual, reduction", _MSELOSS_CASES)
 def test_mseloss(
-    predicted: NDArray[np.float32],
-    actual: NDArray[np.float32],
+    predicted: NDArray[_SupportedType],
+    actual: NDArray[_SupportedType],
     reduction: Literal["mean", "sum", "none"],
 ) -> None:
     custom_loss_fn = MSELoss(reduction=reduction)
@@ -52,87 +52,87 @@ def test_mseloss(
 
 _BCEWITHLOGITSLOSS_CASES = [
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
-        np.array([0.1, 0.2, 0.3, 0.4], np.float32),
-        np.array([0.9, 0.8, 0.7, 0.6], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
+        np.array([0.1, 0.2, 0.3, 0.4], _SupportedType),
+        np.array([0.9, 0.8, 0.7, 0.6], _SupportedType),
         "mean",
     ),
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
-        np.array([0.1, 0.2, 0.3, 0.4], np.float32),
-        np.array([0.9, 0.8, 0.7, 0.6], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
+        np.array([0.1, 0.2, 0.3, 0.4], _SupportedType),
+        np.array([0.9, 0.8, 0.7, 0.6], _SupportedType),
         "sum",
     ),
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
-        np.array([0.1, 0.2, 0.3, 0.4], np.float32),
-        np.array([0.9, 0.8, 0.7, 0.6], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
+        np.array([0.1, 0.2, 0.3, 0.4], _SupportedType),
+        np.array([0.9, 0.8, 0.7, 0.6], _SupportedType),
         "none",
     ),
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
         None,
         None,
         "mean",
     ),
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
         None,
         None,
         "sum",
     ),
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
         None,
-        None,
-        "none",
-    ),
-    (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
-        np.array([0.1, 0.2, 0.3, 0.4], np.float32),
-        None,
-        "mean",
-    ),
-    (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
-        np.array([0.1, 0.2, 0.3, 0.4], np.float32),
-        None,
-        "sum",
-    ),
-    (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
-        np.array([0.1, 0.2, 0.3, 0.4], np.float32),
         None,
         "none",
     ),
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
+        np.array([0.1, 0.2, 0.3, 0.4], _SupportedType),
         None,
-        np.array([0.9, 0.8, 0.7, 0.6], np.float32),
         "mean",
     ),
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
+        np.array([0.1, 0.2, 0.3, 0.4], _SupportedType),
         None,
-        np.array([0.9, 0.8, 0.7, 0.6], np.float32),
         "sum",
     ),
     (
-        np.array([1, 2, 3, 4], np.float32),
-        np.array([1.2, 2.3, 3.4, 4.5], np.float32),
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
+        np.array([0.1, 0.2, 0.3, 0.4], _SupportedType),
         None,
-        np.array([0.9, 0.8, 0.7, 0.6], np.float32),
+        "none",
+    ),
+    (
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
+        None,
+        np.array([0.9, 0.8, 0.7, 0.6], _SupportedType),
+        "mean",
+    ),
+    (
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
+        None,
+        np.array([0.9, 0.8, 0.7, 0.6], _SupportedType),
+        "sum",
+    ),
+    (
+        np.array([1, 2, 3, 4], _SupportedType),
+        np.array([1.2, 2.3, 3.4, 4.5], _SupportedType),
+        None,
+        np.array([0.9, 0.8, 0.7, 0.6], _SupportedType),
         "none",
     ),
 ]
@@ -142,10 +142,10 @@ _BCEWITHLOGITSLOSS_CASES = [
     "predicted, actual, weight, pos_weight, reduction", _BCEWITHLOGITSLOSS_CASES
 )
 def test_bcewithlogitsloss(
-    predicted: NDArray[np.float32],
-    actual: NDArray[np.float32],
-    weight: NDArray[np.float32] | None,
-    pos_weight: NDArray[np.float32] | None,
+    predicted: NDArray[_SupportedType],
+    actual: NDArray[_SupportedType],
+    weight: NDArray[_SupportedType] | None,
+    pos_weight: NDArray[_SupportedType] | None,
     reduction: Literal["mean", "sum", "none"],
 ) -> None:
     if weight is not None:
