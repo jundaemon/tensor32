@@ -47,46 +47,37 @@ def _reverse_broadcast(
 
 
 def _backprop_slice(tensor: Tensor) -> None:
+    operand = tensor._operands[0]
     # assertions are for type narrowing only
     assert tensor.dL is not None
-    assert tensor._context
-
-    operand = tensor._operands[0]
-
     assert operand.dL is not None
-
+    assert tensor._context
     i = tensor._context[_CONTEXT_SLICE]
     np.add.at(operand.dL, i, tensor.dL)
 
 
 def _backprop_reshape(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
     operand.dL += tensor.dL.reshape(operand.shape)
 
 
 def _backprop_concat(tensor: Tensor) -> None:
     assert tensor.dL is not None
     assert tensor._context
-
     axis = tensor._context[_CONTEXT_AXIS]
     # getting the indices to split by along the axis that was concatenated
     i = np.cumsum([operand.value.shape[axis] for operand in tensor._operands[:-1]])
     dLs = np.split(tensor.dL, indices_or_sections=i, axis=axis)
     for operand, dL in zip(tensor._operands, dLs):
         assert operand.dL is not None
-
         if isinstance(operand, Tensor):
             operand.dL += dL
 
 
 def _backprop_add(tensor: Tensor) -> None:
     assert tensor.dL is not None
-
     operand_1, operand_2 = tensor._operands
     if operand_1.dL is not None:
         operand_1.dL += _reverse_broadcast(tensor.dL, operand_1.shape)
@@ -95,18 +86,14 @@ def _backprop_add(tensor: Tensor) -> None:
 
 
 def _backprop_neg(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
     operand.dL -= tensor.dL
 
 
 def _backprop_sub(tensor: Tensor) -> None:
     assert tensor.dL is not None
-
     operand_1, operand_2 = tensor._operands
     if operand_1.dL is not None:
         operand_1.dL += _reverse_broadcast(tensor.dL, operand_1.shape)
@@ -116,7 +103,6 @@ def _backprop_sub(tensor: Tensor) -> None:
 
 def _backprop_mul(tensor: Tensor) -> None:
     assert tensor.dL is not None
-
     operand_1, operand_2 = tensor._operands
     if operand_1.dL is not None:
         operand_1.dL += _reverse_broadcast(tensor.dL * operand_2.value, operand_1.shape)
@@ -126,7 +112,6 @@ def _backprop_mul(tensor: Tensor) -> None:
 
 def _backprop_div(tensor: Tensor) -> None:
     assert tensor.dL is not None
-
     numerator, denominator = tensor._operands
     if numerator.dL is not None:
         numerator.dL += _reverse_broadcast(
@@ -140,7 +125,6 @@ def _backprop_div(tensor: Tensor) -> None:
 
 def _backprop_pow(tensor: Tensor) -> None:
     assert tensor.dL is not None
-
     base, exponent = tensor._operands
     if base.dL is not None:
         base.dL += _reverse_broadcast(
@@ -154,7 +138,6 @@ def _backprop_pow(tensor: Tensor) -> None:
 
 def _backprop_matmul(tensor: Tensor) -> None:
     assert tensor.dL is not None
-
     matrix_1, matrix_2 = tensor._operands
     if matrix_1.dL is not None:
         # using swapaxes prevents transposing batch dimensions if any
@@ -168,63 +151,45 @@ def _backprop_matmul(tensor: Tensor) -> None:
 
 
 def _backprop_T(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
     operand.dL += tensor.dL.T
 
 
 def _backprop_mT(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
     operand.dL += np.swapaxes(tensor.dL, -1, -2)
 
 
 def _backprop_abs(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
     operand.dL += tensor.dL * np.sign(operand.value)
 
 
 def _backprop_exp(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
     operand.dL += tensor.dL * tensor.value
 
 
 def _backprop_log(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
     operand.dL += tensor.dL * (1 / operand.value)
 
 
 def _backprop_sum(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-    assert tensor._context
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
+    assert tensor._context
     axis = tensor._context[_CONTEXT_AXIS]
     keepdims = tensor._context[_CONTEXT_KEEPDIMS]
     if axis is not None and not keepdims:
@@ -238,13 +203,10 @@ def _backprop_sum(tensor: Tensor) -> None:
 
 
 def _backprop_mean(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-    assert tensor._context
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
+    assert tensor._context
     axis = tensor._context[_CONTEXT_AXIS]
     keepdims = tensor._context[_CONTEXT_KEEPDIMS]
     if axis is None:
@@ -263,32 +225,23 @@ def _backprop_mean(tensor: Tensor) -> None:
 
 
 def _backprop_sigmoid(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
     operand.dL += tensor.dL * tensor.value * (1 - tensor.value)
 
 
 def _backprop_tanh(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
     operand.dL += tensor.dL * (1 - tensor.value**2)
 
 
 def _backprop_relu(tensor: Tensor) -> None:
-    assert tensor.dL is not None
-
     operand = tensor._operands[0]
-
+    assert tensor.dL is not None
     assert operand.dL is not None
-
     operand.dL += tensor.dL * np.where(operand.value > 0, 1, 0)
 
 
