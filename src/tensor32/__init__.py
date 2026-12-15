@@ -719,7 +719,7 @@ class Tensor:
         else:
             return Tensor(value=new_value)
 
-    def leaky_relu(self, alpha: float) -> Tensor:
+    def leaky_relu(self, alpha: float = 1e-2) -> Tensor:
         new_value = np.where(self.value > 0, self.value, alpha * self.value)
         if _TRACKING_DL and self.dL is not None:
             context = {_CONTEXT_ALPHA: alpha}

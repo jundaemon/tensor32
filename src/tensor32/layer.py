@@ -142,7 +142,7 @@ class LeakyReLU(Layer):
         return {}
 
     def forward(self, input: Tensor) -> Tensor:
-        return input.leaky_relu(self.alpha)
+        return input.leaky_relu(alpha=self.alpha)
 
     def __call__(self, input: Tensor) -> Tensor:
         return self.forward(input=input)
