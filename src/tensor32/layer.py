@@ -129,3 +129,20 @@ class ReLU(Layer):
 
     def __call__(self, input: Tensor) -> Tensor:
         return self.forward(input=input)
+
+
+class LeakyReLU(Layer):
+    def __init__(self, alpha: float = 1e-2) -> None:
+        self.alpha = alpha
+
+    def parameters(self) -> tuple[Tensor, ...]:
+        return ()
+
+    def state_dict(self, prefix: str = "") -> dict[str, torch.Tensor]:
+        return {}
+
+    def forward(self, input: Tensor) -> Tensor:
+        return input.leaky_relu(self.alpha)
+
+    def __call__(self, input: Tensor) -> Tensor:
+        return self.forward(input=input)

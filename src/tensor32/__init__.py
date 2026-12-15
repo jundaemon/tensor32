@@ -11,6 +11,7 @@ _SupportedType = np.float32
 _CONTEXT_SLICE = "slice"
 _CONTEXT_AXIS = "axis"
 _CONTEXT_KEEPDIMS = "keepdims"
+_CONTEXT_ALPHA = "alpha"
 _TRACKING_DL = True
 
 
@@ -245,6 +246,15 @@ def _backprop_relu(tensor: Tensor) -> None:
     operand.dL += tensor.dL * np.where(operand.value > 0, 1, 0)
 
 
+def _backprop_leaky_relu(tensor: Tensor) -> None:
+    operand = tensor._operands[0]
+    assert tensor.dL is not None
+    assert operand.dL is not None
+    assert tensor._context
+    alpha = tensor._context[_CONTEXT_ALPHA]
+    operand.dL += tensor.dL * np.where(operand.value > 0, 1, alpha)
+
+
 class _Operation(IntEnum):
     SLICE = auto()
     RESHAPE = auto()
@@ -266,6 +276,7 @@ class _Operation(IntEnum):
     SIGMOID = auto()
     TANH = auto()
     RELU = auto()
+    LEAKY_RELU = auto()
 
 
 _JUMP_TABLE = {
@@ -289,6 +300,7 @@ _JUMP_TABLE = {
     _Operation.SIGMOID: _backprop_sigmoid,
     _Operation.TANH: _backprop_tanh,
     _Operation.RELU: _backprop_relu,
+    _Operation.LEAKY_RELU: _backprop_leaky_relu,
 }
 
 
@@ -703,6 +715,20 @@ class Tensor:
                 requires_dL=True,
                 operands=(self,),
                 operation=_Operation.RELU,
+            )
+        else:
+            return Tensor(value=new_value)
+
+    def leaky_relu(self, alpha: float) -> Tensor:
+        new_value = np.where(self.value > 0, self.value, alpha * self.value)
+        if _TRACKING_DL and self.dL is not None:
+            context = {_CONTEXT_ALPHA: alpha}
+            return Tensor(
+                value=new_value,
+                requires_dL=True,
+                operands=(self,),
+                operation=_Operation.LEAKY_RELU,
+                context=context,
             )
         else:
             return Tensor(value=new_value)

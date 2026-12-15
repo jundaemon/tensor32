@@ -6,7 +6,7 @@ from pytest import mark
 from torch import nn, no_grad, optim
 
 from tensor32 import Tensor, no_dL
-from tensor32.layer import Layer, Linear, Ordered, ReLU, Sigmoid, Tanh
+from tensor32.layer import Layer, LeakyReLU, Linear, Ordered, ReLU, Sigmoid, Tanh
 from tensor32.loss import BCEWithLogitsLoss, Loss, MSELoss
 from tensor32.optimizer import Adam, AdamW, RMSProp
 from tensor32.tests.test_tensor import _A_TOL, _R_TOL
@@ -315,12 +315,12 @@ _ADAMW_CASES = [
     (
         Ordered(
             Linear(in_features=1, out_features=2),
-            ReLU(),
+            LeakyReLU(),
             Linear(in_features=2, out_features=3),
         ),
         nn.Sequential(
             nn.Linear(in_features=1, out_features=2),
-            nn.ReLU(),
+            nn.LeakyReLU(),
             nn.Linear(in_features=2, out_features=3),
         ),
         BCEWithLogitsLoss(),
