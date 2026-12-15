@@ -13,9 +13,6 @@ class Loss(ABC):
 
 class MSELoss(Loss):
     def __init__(self, reduction: Literal["mean", "sum", "none"] = "mean") -> None:
-        if reduction != "mean" and reduction != "sum" and reduction != "none":
-            raise ValueError(f"unsupported reduction operand, found {reduction}")
-
         self.reduction = reduction
 
     def forward(self, predicted: Tensor, actual: Tensor) -> Tensor:
@@ -39,9 +36,6 @@ class BCEWithLogitsLoss(Loss):
         pos_weight: Tensor | None = None,
         reduction: Literal["mean", "sum", "none"] = "mean",
     ) -> None:
-        if reduction != "mean" and reduction != "sum" and reduction != "none":
-            raise ValueError(f"unsupported reduction operand, found {reduction}")
-
         # applies manual rescaling factor to the loss of each element in a batch
         self.weight = Tensor(value=1) if not weight else weight
         # applies manual scaling to the positive classes in actual

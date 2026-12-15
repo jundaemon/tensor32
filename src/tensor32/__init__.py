@@ -312,6 +312,7 @@ class Tensor:
         operation: _Operation | None = None,
         context: dict[str, Any] | None = None,
     ) -> None:
+        # unless type hint is ambiguous, i won't check for input types
         if isinstance(value, Tensor):
             value = value.value
         if not isinstance(value, np.ndarray):

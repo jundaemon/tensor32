@@ -22,13 +22,6 @@ class Layer(ABC):
 
 class Ordered(Layer):
     def __init__(self, *args: Layer) -> None:
-        for layer in args:
-            # loop for type checking only
-            if not isinstance(layer, Layer):
-                raise TypeError(
-                    f"unsupported layer type, found type {type(layer).__name__}"
-                )
-
         self.layers = args
 
     def parameters(self) -> tuple[Tensor, ...]:

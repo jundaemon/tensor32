@@ -76,7 +76,7 @@ class RMSProp(Optimizer):
 
     def zero_dL(self) -> None:
         if any(tensor.dL is None for tensor in self.weights):
-            raise ValueError("can't zero out dL when it's not tracked")
+            raise ValueError("can't zero out when dL is not tracked")
 
         for tensor in self.weights:
             assert tensor.dL is not None
@@ -150,8 +150,42 @@ class Adam(Optimizer):
 
     def zero_dL(self) -> None:
         if any(tensor.dL is None for tensor in self.weights):
-            raise ValueError("can't zero out dL when it's not tracked")
+            raise ValueError("can't zero out when dL is not tracked")
 
         for tensor in self.weights:
             assert tensor.dL is not None
             tensor.dL.fill(0)
+
+
+class AdamW(Adam):
+    def __init__(
+        self,
+        params: tuple[Tensor, ...],
+        lr: float = 1e-3,
+        betas: tuple[float, float] = (0.9, 0.999),
+        eps: float = 1e-8,
+        weight_decay: float = 1e-2,
+    ) -> None:
+        super().__init__(params, lr, betas, eps, weight_decay)
+
+    def step(self) -> None:
+        if any(tensor.dL is None for tensor in self.weights):
+            raise ValueError("can't update weights when dL is not tracked")
+
+        for tensor, moment_estimate_0, moment_estimate_1 in zip(
+            self.weights, self.moment_estimates_0, self.moment_estimates_1
+        ):
+            assert tensor.dL is not None
+            # in AdamW, weight decay is applied after calculation of moment estimates, during weight update step
+            moment_estimate_0 *= self.beta_0
+            moment_estimate_0 += (1 - self.beta_0) * tensor.dL
+            moment_estimate_1 *= self.beta_1
+            moment_estimate_1 += (1 - self.beta_1) * tensor.dL**2
+            bias_corrected_0 = moment_estimate_0 / (1 - self.beta_0**self.t)
+            bias_corrected_1 = moment_estimate_1 / (1 - self.beta_1**self.t)
+            tensor.value -= self.lr * (
+                bias_corrected_0 / (np.sqrt(bias_corrected_1) + self.eps)
+                + self.weight_decay * tensor.value
+            )
+
+        self.t += 1
